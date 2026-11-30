@@ -8,8 +8,7 @@ on:
     inputs:
       tag_name:
         description: 'Release tag (e.g. v0.1.0)'
-        required: false
-        default: ''
+        required: true
 
 permissions:
   contents: write
@@ -18,11 +17,22 @@ jobs:
   build-windows-release:
     name: Build StandaloneWindows64 Release
     runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
     steps:
+      - name: Validate release tag
+        shell: bash
+        run: |
+          if [[ "$RELEASE_TAG" != v* ]] || ! git check-ref-format "refs/tags/$RELEASE_TAG"; then
+            echo "::error::Release tag must be a valid Git tag beginning with v."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
           lfs: true
+          ref: refs/tags/${{ env.RELEASE_TAG }}
 
       - name: Preflight Unity License
         id: preflight
@@ -69,4 +79,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: LaneWeaver-Windows64.zip
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ env.RELEASE_TAG }}
