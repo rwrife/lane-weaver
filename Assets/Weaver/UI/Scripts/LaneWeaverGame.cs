@@ -1,0 +1,382 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+using System.Collections.Generic;
+using Weaver.Core;
+using Weaver.Input;
+using Weaver.Physics;
+using Weaver.Routes;
+
+namespace Weaver.UI
+{
+    public sealed class LaneWeaverGame : MonoBehaviour
+    {
+        private const float LaneWidth = 3.2f;
+        private const float SpawnZ = 75f;
+        private const int VehicleCount = 18;
+        private static readonly Color[] VehicleColors =
+        {
+            new Color(0.91f, 0.25f, 0.18f),
+            new Color(0.96f, 0.63f, 0.19f),
+            new Color(0.31f, 0.62f, 0.84f),
+            new Color(0.7f, 0.36f, 0.68f)
+        };
+
+        private readonly TrafficVehicleController[] _vehicles = new TrafficVehicleController[VehicleCount];
+        private readonly List<Material> _ownedMaterials = new List<Material>();
+        private Camera _camera;
+        private MotorcycleController _motorcycle;
+        private RoadSegmentPool _road;
+        private PlayerInputReader _input;
+        private TrafficScheduler _scheduler;
+        private ScoreState _score;
+        private RouteDefinition _route;
+        private Material _roadMaterial;
+        private Material _markingMaterial;
+        private Text _distanceLabel;
+        private Text _scoreLabel;
+        private Text _statusLabel;
+        private Text _promptLabel;
+        private Button _pauseButton;
+        private Button _restartButton;
+        private Button _leftButton;
+        private Button _rightButton;
+        private float _elapsed;
+        private float _distance;
+        private float _spawnTimer;
+        private bool _started;
+        private bool _gameOver;
+        private bool _paused;
+        private int _lastDistanceHud = -1;
+        private int _lastScoreHud = -1;
+        private int _lastMultiplierHud = -1;
+
+        public bool IsRunning => _started && !_paused && !_gameOver;
+        public bool IsGameOver => _gameOver;
+        public float Distance => _distance;
+
+        private void Start()
+        {
+            Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            _route = ScriptableObject.CreateInstance<RouteDefinition>();
+            _roadMaterial = MakeMaterial(_route.roadColor);
+            _markingMaterial = MakeMaterial(_route.markingColor);
+            BuildWorld();
+            BuildInterface();
+            ShowStartScreen();
+        }
+
+        private void Update()
+        {
+            if (!_started)
+            {
+                if (_input.RestartPressed()) StartRun();
+                return;
+            }
+
+            if (_gameOver)
+            {
+                if (_input.RestartPressed()) StartRun();
+                return;
+            }
+
+            SetTouchControlsVisible(Touchscreen.current != null);
+            if (_input.PausePressed()) TogglePause();
+            if (_paused) return;
+
+            int shift = _input.ReadLaneChange();
+            if (shift != 0) _motorcycle.Shift(shift);
+
+            float deltaTime = Time.deltaTime;
+            _elapsed += deltaTime;
+            float speed = RoadMath.Speed(_elapsed, 18f, 0.35f, 42f);
+            float travel = speed * deltaTime;
+            _distance += travel;
+            _motorcycle.Tick(deltaTime, LaneWidth);
+            _road.Tick(travel);
+            TickTraffic(travel);
+
+            _spawnTimer -= deltaTime;
+            if (_spawnTimer <= 0f)
+            {
+                int? lane = _scheduler.Next(_elapsed);
+                if (lane.HasValue) SpawnTraffic(lane.Value);
+                _spawnTimer = Mathf.Max(0.35f, 1.05f - _elapsed * 0.003f);
+            }
+
+            UpdateHud();
+        }
+
+        private void BuildWorld()
+        {
+            _camera = new GameObject("Road camera").AddComponent<Camera>();
+            _camera.transform.position = new Vector3(0f, 21f, -22f);
+            _camera.transform.rotation = Quaternion.Euler(35f, 0f, 0f);
+            _camera.fieldOfView = 58f;
+            _camera.farClipPlane = 180f;
+            _camera.backgroundColor = _route.skyColor;
+            _camera.clearFlags = CameraClearFlags.SolidColor;
+            _camera.allowHDR = false;
+            _camera.gameObject.AddComponent<AudioListener>();
+
+            GameObject floor = CreatePrimitive("Canyon floor", PrimitiveType.Plane,
+                new Vector3(0f, -0.5f, 45f), new Vector3(40f, 1f, 180f), _route.sceneryColor);
+            RemoveCollider(floor);
+
+            _road = new GameObject("Road segment pool").AddComponent<RoadSegmentPool>();
+            _road.Initialize(_roadMaterial, _markingMaterial);
+            _road.transform.position = new Vector3(0f, 0f, -8f);
+
+            for (int i = 0; i < _vehicles.Length; i++)
+            {
+                GameObject vehicle = CreatePrimitive("Pooled traffic " + i, PrimitiveType.Cube,
+                    Vector3.zero, new Vector3(1.7f, 1.3f, 3.4f), MakeMaterial(VehicleColors[i % VehicleColors.Length]));
+                vehicle.transform.SetParent(transform, true);
+                _vehicles[i] = vehicle.AddComponent<TrafficVehicleController>();
+                vehicle.SetActive(false);
+            }
+
+            GameObject motorcycle = new GameObject("Motorcycle");
+            motorcycle.transform.position = new Vector3(0f, 0.8f, 0f);
+            _motorcycle = motorcycle.AddComponent<MotorcycleController>();
+            _motorcycle.Initialize(3, 1);
+            CreatePrimitive("Motorcycle body", PrimitiveType.Cube,
+                new Vector3(0f, 0.85f, 0f), new Vector3(0.8f, 0.55f, 2.1f), MakeMaterial(new Color(0.10f, 0.82f, 0.96f)), motorcycle.transform);
+            CreatePrimitive("Front fairing", PrimitiveType.Cube,
+                new Vector3(0f, 1.15f, 0.65f), new Vector3(0.68f, 0.6f, 0.8f), MakeMaterial(new Color(0.15f, 0.29f, 0.42f)), motorcycle.transform);
+            CreatePrimitive("Rider", PrimitiveType.Sphere,
+                new Vector3(0f, 1.65f, -0.1f), new Vector3(0.55f, 0.7f, 0.55f), MakeMaterial(new Color(0.95f, 0.76f, 0.48f)), motorcycle.transform);
+            CreatePrimitive("Front wheel", PrimitiveType.Cylinder,
+                new Vector3(0f, 0.35f, 0.78f), new Vector3(0.43f, 0.16f, 0.43f), MakeMaterial(Color.black), motorcycle.transform).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            CreatePrimitive("Rear wheel", PrimitiveType.Cylinder,
+                new Vector3(0f, 0.35f, -0.78f), new Vector3(0.43f, 0.16f, 0.43f), MakeMaterial(Color.black), motorcycle.transform).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+            _input = new GameObject("Player input").AddComponent<PlayerInputReader>();
+        }
+
+        private void BuildInterface()
+        {
+            GameObject eventSystem = new GameObject("Event system", typeof(EventSystem));
+            InputSystemUIInputModule inputModule = eventSystem.AddComponent<InputSystemUIInputModule>();
+            inputModule.AssignDefaultActions();
+
+            GameObject canvasObject = new GameObject("Lane Weaver UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            Canvas canvas = canvasObject.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            _distanceLabel = MakeText(canvas.transform, "Distance: 0 m", 42, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -40f), new Vector2(520f, 70f));
+            _scoreLabel = MakeText(canvas.transform, "Clean passes: 0", 34, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -112f), new Vector2(520f, 64f));
+            _promptLabel = MakeText(canvas.transform, _input.LanePrompt, 26, TextAnchor.LowerCenter,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(900f, 54f));
+            _statusLabel = MakeText(canvas.transform, "", 52, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.58f), new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(1100f, 180f));
+
+            _pauseButton = MakeButton(canvas.transform, "PAUSE", new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-110f, -65f), new Vector2(160f, 72f), TogglePause);
+            _restartButton = MakeButton(canvas.transform, "RIDE AGAIN", new Vector2(0.5f, 0.37f), new Vector2(0.5f, 0.37f),
+                Vector2.zero, new Vector2(360f, 88f), StartRun);
+            _leftButton = MakeButton(canvas.transform, "‹", new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(130f, 145f), new Vector2(150f, 130f), () => _input.QueueLaneChange(-1));
+            _rightButton = MakeButton(canvas.transform, "›", new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-130f, 145f), new Vector2(150f, 130f), () => _input.QueueLaneChange(1));
+            SetTouchControlsVisible(Touchscreen.current != null);
+            _restartButton.gameObject.SetActive(false);
+        }
+
+        private void ShowStartScreen()
+        {
+            _started = false;
+            _statusLabel.text = "LANE WEAVER\nDESERT CANYON";
+            _restartButton.GetComponentInChildren<Text>().text = "START RIDE";
+            _restartButton.gameObject.SetActive(true);
+            _pauseButton.gameObject.SetActive(false);
+        }
+
+        public void StartRun()
+        {
+            _elapsed = 0f;
+            _distance = 0f;
+            _spawnTimer = 0.6f;
+            _scheduler = new TrafficScheduler((uint)Random.Range(1, int.MaxValue), 3, _route.difficulty);
+            _score = new ScoreState();
+            _gameOver = false;
+            _paused = false;
+            _started = true;
+            _motorcycle.ResetToCenter();
+            for (int i = 0; i < _vehicles.Length; i++) _vehicles[i].Despawn();
+            _statusLabel.text = "";
+            _restartButton.gameObject.SetActive(false);
+            _pauseButton.gameObject.SetActive(true);
+            _pauseButton.GetComponentInChildren<Text>().text = "PAUSE";
+            UpdateHud();
+        }
+
+        private void TickTraffic(float travel)
+        {
+            float playerX = _motorcycle.transform.position.x;
+            for (int i = 0; i < _vehicles.Length; i++)
+            {
+                TrafficVehicleController vehicle = _vehicles[i];
+                if (!vehicle.IsActive) continue;
+
+                float previousZ = vehicle.PreviousZ;
+                vehicle.Tick(travel);
+                if (!vehicle.IsActive) continue;
+
+                Vector3 position = vehicle.transform.position;
+                if (RoadMath.Overlaps(playerX, 0f, 1.2f, 2.6f, position.x, position.z, 1.7f, 3.4f))
+                {
+                    EndRun();
+                    return;
+                }
+
+                if (previousZ > 1.7f && position.z <= 1.7f && Mathf.Abs(playerX - position.x) < LaneWidth * 1.2f)
+                    _score.CleanPass(100);
+            }
+        }
+
+        private void SpawnTraffic(int lane)
+        {
+            for (int i = 0; i < _vehicles.Length; i++)
+            {
+                if (!_vehicles[i].IsActive)
+                {
+                    _vehicles[i].Spawn(lane, LaneWidth, SpawnZ);
+                    return;
+                }
+            }
+        }
+
+        public void EndRun()
+        {
+            _gameOver = true;
+            _score.Collision();
+            _statusLabel.text = "RUN OVER\n" + Mathf.FloorToInt(_distance).ToString("N0") + " m";
+            _restartButton.GetComponentInChildren<Text>().text = "RIDE AGAIN";
+            _restartButton.gameObject.SetActive(true);
+            _pauseButton.gameObject.SetActive(false);
+        }
+
+        private void TogglePause()
+        {
+            if (!_started || _gameOver) return;
+            _paused = !_paused;
+            _statusLabel.text = _paused ? "PAUSED" : "";
+            _pauseButton.GetComponentInChildren<Text>().text = _paused ? "RESUME" : "PAUSE";
+            Time.timeScale = _paused ? 0f : 1f;
+        }
+
+        private void UpdateHud()
+        {
+            int distance = Mathf.FloorToInt(_distance);
+            if (distance != _lastDistanceHud)
+            {
+                _distanceLabel.text = "DISTANCE  " + distance.ToString("N0") + " m";
+                _lastDistanceHud = distance;
+            }
+
+            if (_score.Score != _lastScoreHud || _score.Multiplier != _lastMultiplierHud)
+            {
+                _scoreLabel.text = "CLEAN PASSES  " + _score.Score.ToString("N0") + "   x" + _score.Multiplier;
+                _lastScoreHud = _score.Score;
+                _lastMultiplierHud = _score.Multiplier;
+            }
+
+            if (_promptLabel.text != _input.LanePrompt) _promptLabel.text = _input.LanePrompt;
+        }
+
+        private void SetTouchControlsVisible(bool visible)
+        {
+            _leftButton.gameObject.SetActive(visible);
+            _rightButton.gameObject.SetActive(visible);
+        }
+
+        private static Text MakeText(Transform parent, string value, int size, TextAnchor alignment,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 position, Vector2 dimensions)
+        {
+            GameObject gameObject = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            gameObject.transform.SetParent(parent, false);
+            RectTransform rect = gameObject.GetComponent<RectTransform>();
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = dimensions;
+            Text text = gameObject.GetComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            text.text = value;
+            text.fontSize = size;
+            text.alignment = alignment;
+            text.color = Color.white;
+            text.fontStyle = FontStyle.Bold;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            return text;
+        }
+
+        private static Button MakeButton(Transform parent, string label, Vector2 anchorMin, Vector2 anchorMax,
+            Vector2 position, Vector2 dimensions, UnityEngine.Events.UnityAction onClick)
+        {
+            GameObject gameObject = new GameObject(label + " button", typeof(RectTransform), typeof(Image), typeof(Button));
+            gameObject.transform.SetParent(parent, false);
+            RectTransform rect = gameObject.GetComponent<RectTransform>();
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = dimensions;
+            Image image = gameObject.GetComponent<Image>();
+            image.color = new Color(0.04f, 0.1f, 0.16f, 0.9f);
+            Button button = gameObject.GetComponent<Button>();
+            button.targetGraphic = image;
+            button.onClick.AddListener(onClick);
+            MakeText(gameObject.transform, label, 30, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            return button;
+        }
+
+        private static GameObject CreatePrimitive(string name, PrimitiveType type, Vector3 position,
+            Vector3 scale, Material material, Transform parent = null)
+        {
+            GameObject gameObject = GameObject.CreatePrimitive(type);
+            gameObject.name = name;
+            gameObject.transform.position = position;
+            gameObject.transform.localScale = scale;
+            if (parent != null) gameObject.transform.SetParent(parent, true);
+            gameObject.GetComponent<Renderer>().sharedMaterial = material;
+            RemoveCollider(gameObject);
+            return gameObject;
+        }
+
+        private Material MakeMaterial(Color color)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            Material material = new Material(shader) { color = color };
+            material.enableInstancing = true;
+            _ownedMaterials.Add(material);
+            return material;
+        }
+
+        private static void RemoveCollider(GameObject gameObject)
+        {
+            Collider collider = gameObject.GetComponent<Collider>();
+            if (collider != null) Destroy(collider);
+        }
+
+        private void OnDestroy()
+        {
+            Time.timeScale = 1f;
+            if (_route != null) Destroy(_route);
+            for (int i = 0; i < _ownedMaterials.Count; i++)
+                if (_ownedMaterials[i] != null) Destroy(_ownedMaterials[i]);
+        }
+    }
+}

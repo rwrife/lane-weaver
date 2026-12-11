@@ -1,0 +1,19 @@
+{
+  "name": "Weaver.Tests.PlayMode",
+  "rootNamespace": "Weaver.Tests.PlayMode",
+  "references": [
+    "Weaver.Core",
+    "Weaver.Physics",
+    "Weaver.UI",
+    "UnityEngine.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll"],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

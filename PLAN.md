@@ -41,6 +41,7 @@ Layers (assembly definitions keep EditMode tests fast and engine-free where poss
 - Accessibility checks: flash limiter bounds, shake toggle, remap persistence.
 - If `UNITY_LICENSE`/`UNITY_EMAIL`/`UNITY_PASSWORD` are not available as repo secrets, mark the Unity job blocked and report it; never fake a green result.
 - Verification is host-side in Docker where applicable; never fabricate results.
+- The runtime bootstrap creates `Assets/Scenes/Main.unity` and adds it to Build Settings when Unity opens the project; the scene can be saved and committed after editor verification.
 
 ## Packaging and distribution plan
 
