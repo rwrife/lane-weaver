@@ -87,7 +87,7 @@ namespace Weaver.UI
         {
             if (!_started)
             {
-                ProcessBindingCapture();
+                if (ProcessBindingCapture()) return;
                 if (_input.RestartPressed()) StartRun();
                 return;
             }
@@ -469,9 +469,9 @@ namespace Weaver.UI
             }
         }
 
-        private void ProcessBindingCapture()
+        private bool ProcessBindingCapture()
         {
-            if (!_input.IsCapturingBinding) return;
+            if (!_input.IsCapturingBinding) return false;
             _input.ReadLaneChange();
             if (_input.LeftKey != _settings.leftKey || _input.RightKey != _settings.rightKey)
             {
@@ -483,6 +483,7 @@ namespace Weaver.UI
             _settingsStateLabel.text = _input.IsCapturingBinding
                 ? _input.LanePrompt
                 : "Control key saved.";
+            return true;
         }
 
         private Text MakeText(Transform parent, string value, int size, TextAnchor alignment,
