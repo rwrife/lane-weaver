@@ -1,7 +1,7 @@
 {
   "name": "Weaver.Persistence",
   "rootNamespace": "Weaver.Persistence",
-  "references": ["Weaver.Core"],
+  "references": ["Weaver.Core", "Unity.InputSystem"],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false

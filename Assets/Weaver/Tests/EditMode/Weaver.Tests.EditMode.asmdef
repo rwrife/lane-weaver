@@ -3,6 +3,7 @@
   "rootNamespace": "Weaver.Tests",
   "references": [
     "Weaver.Core",
+    "Weaver.Persistence",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

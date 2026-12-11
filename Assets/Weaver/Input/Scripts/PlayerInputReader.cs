@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 
 namespace Weaver.Input
 {
@@ -9,15 +10,38 @@ namespace Weaver.Input
         private bool _touchMoved;
         private Vector2 _touchStart;
         private int _queuedLaneChange;
+        private Key _leftKey = Key.A;
+        private Key _rightKey = Key.D;
+        private int _capturingBinding;
+        private bool _tiltEnabled;
+        private int _lastTiltDirection;
 
         public string LanePrompt
         {
             get
             {
+                if (_capturingBinding != 0) return "Press a key to assign the lane control";
+                if (_tiltEnabled) return "Tilt or tap the arrows to change lanes";
                 if (Touchscreen.current != null) return "Swipe or tap the arrows to change lanes";
                 if (Gamepad.current != null) return "D-pad to change lanes";
-                return "A / D or arrow keys to change lanes";
+                return _leftKey + " / " + _rightKey + " or arrow keys to change lanes";
             }
+        }
+
+        public Key LeftKey => _leftKey;
+        public Key RightKey => _rightKey;
+        public bool IsCapturingBinding => _capturingBinding != 0;
+
+        public void Configure(Key leftKey, Key rightKey, bool tiltEnabled)
+        {
+            if (leftKey != Key.None) _leftKey = leftKey;
+            if (rightKey != Key.None) _rightKey = rightKey;
+            SetTiltEnabled(tiltEnabled);
+        }
+
+        public void BeginBindingCapture(bool captureLeft)
+        {
+            _capturingBinding = captureLeft ? -1 : 1;
         }
 
         public void QueueLaneChange(int direction)
@@ -27,14 +51,22 @@ namespace Weaver.Input
 
         public int ReadLaneChange()
         {
+            if (_capturingBinding != 0)
+            {
+                CaptureKeyboardBinding();
+                return 0;
+            }
+
             int direction = _queuedLaneChange;
             _queuedLaneChange = 0;
 
             if (Keyboard.current != null)
             {
-                if (Keyboard.current.leftArrowKey.wasPressedThisFrame || Keyboard.current.aKey.wasPressedThisFrame)
+                if (Keyboard.current[_leftKey].wasPressedThisFrame) direction = -1;
+                if (Keyboard.current[_rightKey].wasPressedThisFrame) direction = 1;
+                if (Keyboard.current.leftArrowKey.wasPressedThisFrame)
                     direction = -1;
-                if (Keyboard.current.rightArrowKey.wasPressedThisFrame || Keyboard.current.dKey.wasPressedThisFrame)
+                if (Keyboard.current.rightArrowKey.wasPressedThisFrame)
                     direction = 1;
             }
 
@@ -45,7 +77,47 @@ namespace Weaver.Input
             }
 
             ReadTouch(ref direction);
+            ReadTilt(ref direction);
             return direction;
+        }
+
+        private void CaptureKeyboardBinding()
+        {
+            if (Keyboard.current == null) return;
+
+            KeyControl[] keys = Keyboard.current.allKeys;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                KeyControl key = keys[i];
+                if (!key.wasPressedThisFrame || key.keyCode == Key.Escape || key.keyCode == Key.None) continue;
+                if (_capturingBinding < 0 && key.keyCode == _rightKey
+                    || _capturingBinding > 0 && key.keyCode == _leftKey) continue;
+
+                if (_capturingBinding < 0) _leftKey = key.keyCode;
+                else _rightKey = key.keyCode;
+                _capturingBinding = 0;
+                return;
+            }
+        }
+
+        private void SetTiltEnabled(bool enabled)
+        {
+            _tiltEnabled = enabled && Accelerometer.current != null;
+            _lastTiltDirection = 0;
+            if (Accelerometer.current == null) return;
+
+            if (_tiltEnabled) InputSystem.EnableDevice(Accelerometer.current);
+            else if (Accelerometer.current.enabled) InputSystem.DisableDevice(Accelerometer.current);
+        }
+
+        private void ReadTilt(ref int direction)
+        {
+            if (!_tiltEnabled || Accelerometer.current == null) return;
+
+            float tilt = Accelerometer.current.acceleration.ReadValue().x;
+            int tiltDirection = tilt < -0.3f ? -1 : tilt > 0.3f ? 1 : 0;
+            if (tiltDirection != 0 && tiltDirection != _lastTiltDirection) direction = tiltDirection;
+            _lastTiltDirection = tiltDirection;
         }
 
         public bool PausePressed()
