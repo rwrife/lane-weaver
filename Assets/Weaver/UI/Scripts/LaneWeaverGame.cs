@@ -1,12 +1,14 @@
+using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
-using System.Collections.Generic;
 using Weaver.Core;
 using Weaver.Input;
 using Weaver.Physics;
+using Weaver.Persistence;
 using Weaver.Routes;
 
 namespace Weaver.UI
@@ -39,10 +41,19 @@ namespace Weaver.UI
         private Text _scoreLabel;
         private Text _statusLabel;
         private Text _promptLabel;
+        private Text _settingsStateLabel;
         private Button _pauseButton;
         private Button _restartButton;
+        private Button _optionsButton;
         private Button _leftButton;
         private Button _rightButton;
+        private GameObject _settingsPanel;
+        private readonly List<Text> _textLabels = new List<Text>();
+        private readonly List<int> _fontSizes = new List<int>();
+        private readonly List<Image> _buttonImages = new List<Image>();
+        private SettingsStore _settingsStore;
+        private PlayerSettingsData _settings;
+        private CanvasScaler _canvasScaler;
         private float _elapsed;
         private float _distance;
         private float _spawnTimer;
@@ -61,11 +72,14 @@ namespace Weaver.UI
         {
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            _settingsStore = new SettingsStore();
+            _settings = _settingsStore.Load();
             _route = ScriptableObject.CreateInstance<RouteDefinition>();
             _roadMaterial = MakeMaterial(_route.roadColor);
             _markingMaterial = MakeMaterial(_route.markingColor);
             BuildWorld();
             BuildInterface();
+            ApplyAccessibilitySettings();
             ShowStartScreen();
         }
 
@@ -73,6 +87,7 @@ namespace Weaver.UI
         {
             if (!_started)
             {
+                if (ProcessBindingCapture()) return;
                 if (_input.RestartPressed()) StartRun();
                 return;
             }
@@ -85,7 +100,11 @@ namespace Weaver.UI
 
             SetTouchControlsVisible(Touchscreen.current != null);
             if (_input.PausePressed()) TogglePause();
-            if (_paused) return;
+            if (_paused)
+            {
+                ProcessBindingCapture();
+                return;
+            }
 
             int shift = _input.ReadLaneChange();
             if (shift != 0) _motorcycle.Shift(shift);
@@ -155,6 +174,7 @@ namespace Weaver.UI
                 new Vector3(0f, 0.35f, -0.78f), new Vector3(0.43f, 0.16f, 0.43f), MakeMaterial(Color.black), motorcycle.transform).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
 
             _input = new GameObject("Player input").AddComponent<PlayerInputReader>();
+            _input.Configure(_settings.leftKey, _settings.rightKey, _settings.tiltSteering);
         }
 
         private void BuildInterface()
@@ -166,10 +186,10 @@ namespace Weaver.UI
             GameObject canvasObject = new GameObject("Lane Weaver UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             Canvas canvas = canvasObject.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
+            _canvasScaler = canvasObject.GetComponent<CanvasScaler>();
+            _canvasScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            _canvasScaler.referenceResolution = new Vector2(1920f, 1080f);
+            _canvasScaler.matchWidthOrHeight = 0.5f;
 
             _distanceLabel = MakeText(canvas.transform, "Distance: 0 m", 42, TextAnchor.UpperLeft,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -40f), new Vector2(520f, 70f));
@@ -184,12 +204,16 @@ namespace Weaver.UI
                 new Vector2(-110f, -65f), new Vector2(160f, 72f), TogglePause);
             _restartButton = MakeButton(canvas.transform, "RIDE AGAIN", new Vector2(0.5f, 0.37f), new Vector2(0.5f, 0.37f),
                 Vector2.zero, new Vector2(360f, 88f), StartRun);
+            _optionsButton = MakeButton(canvas.transform, "OPTIONS", new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-110f, -155f), new Vector2(160f, 72f), OpenSettings);
             _leftButton = MakeButton(canvas.transform, "‹", new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(130f, 145f), new Vector2(150f, 130f), () => _input.QueueLaneChange(-1));
             _rightButton = MakeButton(canvas.transform, "›", new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-130f, 145f), new Vector2(150f, 130f), () => _input.QueueLaneChange(1));
+            BuildSettingsPanel(canvas.transform);
             SetTouchControlsVisible(Touchscreen.current != null);
             _restartButton.gameObject.SetActive(false);
+            _settingsPanel.SetActive(false);
         }
 
         private void ShowStartScreen()
@@ -199,6 +223,7 @@ namespace Weaver.UI
             _restartButton.GetComponentInChildren<Text>().text = "START RIDE";
             _restartButton.gameObject.SetActive(true);
             _pauseButton.gameObject.SetActive(false);
+            _optionsButton.gameObject.SetActive(true);
         }
 
         public void StartRun()
@@ -211,6 +236,8 @@ namespace Weaver.UI
             _gameOver = false;
             _paused = false;
             _started = true;
+            _settingsPanel.SetActive(false);
+            _optionsButton.gameObject.SetActive(false);
             _motorcycle.ResetToCenter();
             for (int i = 0; i < _vehicles.Length; i++) _vehicles[i].Despawn();
             _statusLabel.text = "";
@@ -264,12 +291,15 @@ namespace Weaver.UI
             _restartButton.GetComponentInChildren<Text>().text = "RIDE AGAIN";
             _restartButton.gameObject.SetActive(true);
             _pauseButton.gameObject.SetActive(false);
+            _optionsButton.gameObject.SetActive(false);
         }
 
         private void TogglePause()
         {
             if (!_started || _gameOver) return;
             _paused = !_paused;
+            _settingsPanel.SetActive(false);
+            _optionsButton.gameObject.SetActive(_paused);
             _statusLabel.text = _paused ? "PAUSED" : "";
             _pauseButton.GetComponentInChildren<Text>().text = _paused ? "RESUME" : "PAUSE";
             Time.timeScale = _paused ? 0f : 1f;
@@ -300,7 +330,163 @@ namespace Weaver.UI
             _rightButton.gameObject.SetActive(visible);
         }
 
-        private static Text MakeText(Transform parent, string value, int size, TextAnchor alignment,
+        private void BuildSettingsPanel(Transform parent)
+        {
+            _settingsPanel = new GameObject("Accessibility settings", typeof(RectTransform), typeof(Image));
+            _settingsPanel.transform.SetParent(parent, false);
+            RectTransform panelRect = _settingsPanel.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(760f, 820f);
+            _settingsPanel.GetComponent<Image>().color = new Color(0.025f, 0.055f, 0.09f, 0.98f);
+
+            MakeText(_settingsPanel.transform, "ACCESSIBILITY & CONTROLS", 36, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -58f), new Vector2(700f, 70f));
+            _settingsStateLabel = MakeText(_settingsPanel.transform, "", 20, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 85f), new Vector2(680f, 46f));
+
+            MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -160f), new Vector2(620f, 66f), ToggleReducedMotion);
+            MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -245f), new Vector2(620f, 66f), ToggleFlashLimit);
+            MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -330f), new Vector2(620f, 66f), ToggleHighContrast);
+            MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -415f), new Vector2(620f, 66f), ToggleTilt);
+            MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -500f), new Vector2(620f, 66f), CycleTextScale);
+            MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -585f), new Vector2(300f, 66f), () => _input.BeginBindingCapture(true));
+            MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -665f), new Vector2(300f, 66f), () => _input.BeginBindingCapture(false));
+            MakeButton(_settingsPanel.transform, "DONE", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 25f), new Vector2(300f, 66f), CloseSettings);
+            UpdateSettingsLabels();
+        }
+
+        private void OpenSettings()
+        {
+            _settingsPanel.SetActive(true);
+            UpdateSettingsLabels();
+        }
+
+        private void CloseSettings()
+        {
+            _settingsPanel.SetActive(false);
+            if (_settingsStateLabel != null) _settingsStateLabel.text = "";
+        }
+
+        private void ToggleReducedMotion()
+        {
+            _settings.reducedMotion = !_settings.reducedMotion;
+            SaveSettings();
+        }
+
+        private void ToggleFlashLimit()
+        {
+            _settings.limitFlashes = !_settings.limitFlashes;
+            SaveSettings();
+        }
+
+        private void ToggleHighContrast()
+        {
+            _settings.highContrast = !_settings.highContrast;
+            SaveSettings();
+        }
+
+        private void ToggleTilt()
+        {
+            _settings.tiltSteering = !_settings.tiltSteering;
+            SaveSettings();
+        }
+
+        private void CycleTextScale()
+        {
+            _settings.textScale = _settings.textScale >= 1.6f ? 0.8f : _settings.textScale + 0.2f;
+            SaveSettings();
+        }
+
+        private void SaveSettings()
+        {
+            try
+            {
+                _settingsStore.Save(_settings);
+                _settingsStateLabel.text = "Settings saved on this device.";
+            }
+            catch (IOException exception)
+            {
+                Debug.LogError("Settings could not be saved: " + exception.Message);
+                _settingsStateLabel.text = "Could not save settings. Check device storage.";
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                Debug.LogError("Settings could not be saved: " + exception.Message);
+                _settingsStateLabel.text = "Could not save settings. Check device permissions.";
+            }
+
+            ApplyAccessibilitySettings();
+            UpdateSettingsLabels();
+        }
+
+        private void ApplyAccessibilitySettings()
+        {
+            if (_input != null)
+                _input.Configure(_settings.leftKey, _settings.rightKey, _settings.tiltSteering);
+
+            for (int i = 0; i < _textLabels.Count; i++)
+            {
+                _textLabels[i].fontSize = Mathf.RoundToInt(_fontSizes[i] * _settings.textScale);
+                _textLabels[i].color = _settings.highContrast ? Color.white : new Color(0.92f, 0.96f, 1f);
+            }
+
+            Color buttonColor = _settings.highContrast ? Color.black : new Color(0.04f, 0.1f, 0.16f, 0.9f);
+            for (int i = 0; i < _buttonImages.Count; i++) _buttonImages[i].color = buttonColor;
+        }
+
+        private void UpdateSettingsLabels()
+        {
+            if (_settingsPanel == null) return;
+            Text[] labels = _settingsPanel.GetComponentsInChildren<Text>();
+            int buttonIndex = 0;
+            labels[0].text = "ACCESSIBILITY & CONTROLS";
+            for (int i = 1; i < labels.Length; i++)
+            {
+                Text label = labels[i];
+                Button button = label.GetComponentInParent<Button>();
+                if (button == null) continue;
+
+                switch (buttonIndex++)
+                {
+                    case 0: label.text = "Reduced motion: " + (_settings.reducedMotion ? "On" : "Off"); break;
+                    case 1: label.text = "Limit flashes: " + (_settings.limitFlashes ? "On" : "Off"); break;
+                    case 2: label.text = "High contrast: " + (_settings.highContrast ? "On" : "Off"); break;
+                    case 3: label.text = "Tilt steering: " + (_settings.tiltSteering ? "On" : "Off") + " (touch/buttons remain available)"; break;
+                    case 4: label.text = "Text size: " + Mathf.RoundToInt(_settings.textScale * 100f) + "%"; break;
+                    case 5: label.text = "Remap left: " + _settings.leftKey; break;
+                    case 6: label.text = "Remap right: " + _settings.rightKey; break;
+                    case 7: label.text = "DONE"; break;
+                }
+            }
+        }
+
+        private bool ProcessBindingCapture()
+        {
+            if (!_input.IsCapturingBinding) return false;
+            _input.ReadLaneChange();
+            if (_input.LeftKey != _settings.leftKey || _input.RightKey != _settings.rightKey)
+            {
+                _settings.leftKey = _input.LeftKey;
+                _settings.rightKey = _input.RightKey;
+                SaveSettings();
+            }
+
+            _settingsStateLabel.text = _input.IsCapturingBinding
+                ? _input.LanePrompt
+                : "Control key saved.";
+            return true;
+        }
+
+        private Text MakeText(Transform parent, string value, int size, TextAnchor alignment,
             Vector2 anchorMin, Vector2 anchorMax, Vector2 position, Vector2 dimensions)
         {
             GameObject gameObject = new GameObject("Label", typeof(RectTransform), typeof(Text));
@@ -319,10 +505,12 @@ namespace Weaver.UI
             text.fontStyle = FontStyle.Bold;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Overflow;
+            _textLabels.Add(text);
+            _fontSizes.Add(size);
             return text;
         }
 
-        private static Button MakeButton(Transform parent, string label, Vector2 anchorMin, Vector2 anchorMax,
+        private Button MakeButton(Transform parent, string label, Vector2 anchorMin, Vector2 anchorMax,
             Vector2 position, Vector2 dimensions, UnityEngine.Events.UnityAction onClick)
         {
             GameObject gameObject = new GameObject(label + " button", typeof(RectTransform), typeof(Image), typeof(Button));
@@ -334,6 +522,7 @@ namespace Weaver.UI
             rect.sizeDelta = dimensions;
             Image image = gameObject.GetComponent<Image>();
             image.color = new Color(0.04f, 0.1f, 0.16f, 0.9f);
+            _buttonImages.Add(image);
             Button button = gameObject.GetComponent<Button>();
             button.targetGraphic = image;
             button.onClick.AddListener(onClick);

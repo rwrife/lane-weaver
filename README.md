@@ -30,7 +30,7 @@ Gameplay and records stay on device in Unity's per-user persistent data director
 
 ## Platforms / status
 
-**In development.** The deterministic core and a code-generated playable Desert Canyon loop are implemented, including pooled road and traffic, lane steering, collision/game-over, restart, and a responsive HUD. Unity Editor, PlayMode, and player-build verification are still pending. Windows StandaloneWindows64 is the primary CI/release target. Android/iOS phones and tablets are first-class targets; native iPad support is enabled. App Store / Play submission is deferred. `AppStore/description.txt` describes planned features; real generated `AppStore/icon.png` exists but icon sets are not wired yet.
+**In development.** The deterministic core and code-generated Desert Canyon loop are implemented, including pooled road and traffic, lane steering, collision/game-over, restart, a responsive HUD, and local accessibility/control settings. Unity Editor, PlayMode, and player-build verification are still pending. Windows StandaloneWindows64 is the primary CI/release target. Android/iOS phones and tablets are first-class targets; native iPad support is enabled. App Store / Play submission is deferred. `AppStore/description.txt` describes planned features; real generated `AppStore/icon.png` exists but icon sets are not wired yet.
 
 Identifier: `com.infinityball.laneweaver` for Unity package, Android applicationId, iOS bundle ID, and Windows/MSIX identity. App Store Connect registration: CREATED. Repo Actions secret names: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, ASC_TEAM_ID (values never stored here). Unity license secret names needed by GameCI: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD; absent secrets mean blocked build, not green.
 
