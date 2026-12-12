@@ -34,7 +34,8 @@ namespace Weaver.Tests.EditMode
                 tiltSteering = true,
                 textScale = 1.4f,
                 leftKey = Key.Q,
-                rightKey = Key.E
+                rightKey = Key.E,
+                route = Weaver.Core.RouteId.NeonTunnel
             });
 
             PlayerSettingsData loaded = store.Load();
@@ -45,6 +46,7 @@ namespace Weaver.Tests.EditMode
             Assert.AreEqual(1.4f, loaded.textScale, 0.001f);
             Assert.AreEqual(Key.Q, loaded.leftKey);
             Assert.AreEqual(Key.E, loaded.rightKey);
+            Assert.AreEqual(Weaver.Core.RouteId.NeonTunnel, loaded.route);
         }
 
         [Test]
@@ -56,6 +58,7 @@ namespace Weaver.Tests.EditMode
             Assert.AreEqual(1f, settings.textScale);
             Assert.AreEqual(Key.A, settings.leftKey);
             Assert.AreEqual(Key.D, settings.rightKey);
+            Assert.AreEqual(Weaver.Core.RouteId.DesertCanyon, settings.route);
         }
     }
 }

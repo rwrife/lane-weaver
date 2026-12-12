@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Weaver.Core;
 
 namespace Weaver.Persistence
 {
@@ -15,6 +16,7 @@ namespace Weaver.Persistence
         public float textScale = 1f;
         public Key leftKey = Key.A;
         public Key rightKey = Key.D;
+        public RouteId route = RouteId.DesertCanyon;
     }
 
     public sealed class SettingsStore
@@ -40,6 +42,7 @@ namespace Weaver.Persistence
                     : Mathf.Clamp(settings.textScale, 0.8f, 1.6f);
                 if (!Enum.IsDefined(typeof(Key), settings.leftKey)) settings.leftKey = Key.A;
                 if (!Enum.IsDefined(typeof(Key), settings.rightKey)) settings.rightKey = Key.D;
+                if (!Enum.IsDefined(typeof(RouteId), settings.route)) settings.route = RouteId.DesertCanyon;
                 return settings;
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException || exception is ArgumentException)

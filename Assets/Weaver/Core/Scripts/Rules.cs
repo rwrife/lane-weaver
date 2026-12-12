@@ -59,6 +59,7 @@ namespace Weaver.Core
         private uint state;
         private readonly int laneCount;
         private readonly float difficulty;
+        private readonly RouteId? route;
 
         public TrafficScheduler(uint seed, int laneCount, float difficulty)
         {
@@ -66,6 +67,15 @@ namespace Weaver.Core
             state = seed == 0 ? 0x6D2B79F5u : seed;
             this.laneCount = laneCount;
             this.difficulty = difficulty;
+        }
+
+        public TrafficScheduler(uint seed, int laneCount, RouteId route)
+        {
+            if (laneCount < 2) throw new ArgumentOutOfRangeException(nameof(laneCount));
+            RouteDifficulty.At(route, 0f);
+            state = seed == 0 ? 0x6D2B79F5u : seed;
+            this.laneCount = laneCount;
+            this.route = route;
         }
 
         private uint Roll()
@@ -81,7 +91,9 @@ namespace Weaver.Core
         public int? Next(float elapsedSeconds)
         {
             if (elapsedSeconds < 0) throw new ArgumentOutOfRangeException(nameof(elapsedSeconds));
-            float density = Math.Min(0.85f, 0.12f + difficulty * 0.38f + elapsedSeconds * 0.001f);
+            float routeDifficulty = route.HasValue ? RouteDifficulty.At(route.Value, elapsedSeconds) : difficulty;
+            float elapsedRamp = route.HasValue ? 0f : elapsedSeconds * 0.001f;
+            float density = Math.Min(0.85f, 0.12f + routeDifficulty * 0.38f + elapsedRamp);
             bool spawn = (Roll() / (double)uint.MaxValue) < density;
             int lane = (int)(Roll() % (uint)laneCount);
             return spawn ? lane : (int?)null;
