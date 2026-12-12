@@ -68,10 +68,14 @@ namespace Weaver.Core.Tests
             score.CleanPass(10); // 10 * 2
             Assert.Equal(30, score.Score);
             Assert.Equal(3, score.Multiplier);
+            Assert.Equal(2, score.CleanPassChain);
+            Assert.Equal(2, score.BestCleanPassChain);
             for (int i = 0; i < 20; i++) score.CleanPass(1);
             Assert.Equal(8, score.Multiplier);
             score.Collision();
             Assert.Equal(1, score.Multiplier);
+            Assert.Equal(0, score.CleanPassChain);
+            Assert.Equal(22, score.BestCleanPassChain);
             Assert.True(score.Crashed);
             score.CleanPass(10);
             Assert.Equal(1, score.Multiplier);

@@ -42,8 +42,12 @@ namespace Weaver.Tests.EditMode
             score.CleanPass(10);
             Assert.AreEqual(30, score.Score);
             Assert.AreEqual(3, score.Multiplier);
+            Assert.AreEqual(2, score.CleanPassChain);
+            Assert.AreEqual(2, score.BestCleanPassChain);
             score.Collision();
             Assert.AreEqual(1, score.Multiplier);
+            Assert.AreEqual(0, score.CleanPassChain);
+            Assert.AreEqual(2, score.BestCleanPassChain);
         }
 
         [Test]

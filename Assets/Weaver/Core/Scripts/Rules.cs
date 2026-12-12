@@ -92,6 +92,8 @@ namespace Weaver.Core
     {
         public int Multiplier { get; private set; } = 1;
         public int Score { get; private set; }
+        public int CleanPassChain { get; private set; }
+        public int BestCleanPassChain { get; private set; }
         public bool Crashed { get; private set; }
 
         public void CleanPass(int basePoints)
@@ -99,10 +101,12 @@ namespace Weaver.Core
             if (basePoints <= 0) throw new ArgumentOutOfRangeException(nameof(basePoints));
             if (Crashed) return;
             Score = checked(Score + checked(basePoints * Multiplier));
+            CleanPassChain++;
+            BestCleanPassChain = Math.Max(BestCleanPassChain, CleanPassChain);
             Multiplier = Math.Min(8, Multiplier + 1);
         }
 
-        public void Collision() { Crashed = true; Multiplier = 1; }
+        public void Collision() { Crashed = true; Multiplier = 1; CleanPassChain = 0; }
     }
 
     public sealed class RunRecord
