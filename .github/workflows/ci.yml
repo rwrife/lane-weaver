@@ -72,3 +72,119 @@ jobs:
           unityVersion: 6000.3.0f1
           testMode: EditMode
           artifactsPath: artifacts
+
+  unity-android-debug:
+    name: Unity Android Debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Check Unity license credentials
+        id: license-check
+        shell: bash
+        env:
+          HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
+          HAS_EMAIL: ${{ secrets.UNITY_EMAIL != '' }}
+          HAS_PASSWORD: ${{ secrets.UNITY_PASSWORD != '' }}
+        run: |
+          missing=()
+          [ "$HAS_LICENSE" = "true" ] || missing+=(UNITY_LICENSE)
+          [ "$HAS_EMAIL" = "true" ] || missing+=(UNITY_EMAIL)
+          [ "$HAS_PASSWORD" = "true" ] || missing+=(UNITY_PASSWORD)
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error title=Unity Credentials Missing::Missing repo secrets: ${missing[*]}"
+            echo "BLOCKED: Android compile verification did not run. Configure UNITY_LICENSE, UNITY_EMAIL, and UNITY_PASSWORD."
+            exit 1
+          fi
+
+      - name: Build Android debug APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          unityVersion: 6000.3.0f1
+          targetPlatform: Android
+          androidExportType: androidPackage
+          buildsPath: build
+          buildName: LaneWeaver
+
+      - name: Verify APK output
+        id: apk
+        shell: bash
+        run: |
+          apk="$(find build -type f -name '*.apk' -size +0c -print -quit)"
+          if [ -z "$apk" ]; then
+            echo "::error::Unity completed without a non-empty Android APK."
+            exit 1
+          fi
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LaneWeaver-Android-debug
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
+
+  unity-ios-compile:
+    name: Unity iOS Simulator Compile
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Check Unity license credentials
+        id: license-check
+        shell: bash
+        env:
+          HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
+          HAS_EMAIL: ${{ secrets.UNITY_EMAIL != '' }}
+          HAS_PASSWORD: ${{ secrets.UNITY_PASSWORD != '' }}
+        run: |
+          missing=()
+          [ "$HAS_LICENSE" = "true" ] || missing+=(UNITY_LICENSE)
+          [ "$HAS_EMAIL" = "true" ] || missing+=(UNITY_EMAIL)
+          [ "$HAS_PASSWORD" = "true" ] || missing+=(UNITY_PASSWORD)
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error title=Unity Credentials Missing::Missing repo secrets: ${missing[*]}"
+            echo "BLOCKED: iOS compile verification did not run. Configure UNITY_LICENSE, UNITY_EMAIL, and UNITY_PASSWORD."
+            exit 1
+          fi
+
+      - name: Export iOS Xcode project
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          unityVersion: 6000.3.0f1
+          targetPlatform: iOS
+          buildsPath: build
+          buildName: LaneWeaver
+
+      - name: Compile simulator target
+        shell: bash
+        run: |
+          project="$(find build -maxdepth 4 -type d -name '*.xcodeproj' -print -quit)"
+          if [ -z "$project" ]; then
+            echo "::error::Unity did not export an Xcode project."
+            exit 1
+          fi
+          scheme="$(xcodebuild -list -json -project "$project" | python3 -c 'import json,sys; print(next(iter(json.load(sys.stdin)["project"]["schemes"]), ""))')"
+          if [ -z "$scheme" ]; then
+            echo "::error::Xcode project contains no build scheme."
+            exit 1
+          fi
+          xcodebuild -project "$project" -scheme "$scheme" -sdk iphonesimulator \
+            -configuration Debug -derivedDataPath "$RUNNER_TEMP/LaneWeaverDerivedData" \
+            CODE_SIGNING_ALLOWED=NO build
