@@ -10,4 +10,4 @@ Planned features:
 
 No account, no ads, no in-app purchases, and no network connection required.
 
-Status: in development. This description lists planned features and will be updated as each one ships.
+Status: in development. These features are implemented in code, but Unity runtime, mobile, and player-build verification are still pending. No store availability is claimed.
