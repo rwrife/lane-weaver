@@ -8,8 +8,7 @@ on:
     inputs:
       tag_name:
         description: 'Release tag (e.g. v0.1.0)'
-        required: false
-        default: ''
+        required: true
 
 permissions:
   contents: write
@@ -18,11 +17,25 @@ jobs:
   build-windows-release:
     name: Build StandaloneWindows64 Release
     runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
     steps:
+      - name: Validate release tag
+        id: release-tag
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]] \
+            || ! git check-ref-format "refs/tags/$RELEASE_TAG"; then
+            echo "::error::Release tag must be a valid version tag such as v0.1.0."
+            exit 1
+          fi
+          echo "tag_name=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
           lfs: true
+          ref: refs/tags/${{ steps.release-tag.outputs.tag_name }}
 
       - name: Preflight Unity License
         id: preflight
@@ -57,16 +70,29 @@ jobs:
           buildsPath: build
           buildName: LaneWeaver
 
-      - name: Package Zip
+      - name: Package and verify Zip
+        id: package
         if: steps.preflight.outcome == 'success'
         shell: bash
         run: |
           cd build/StandaloneWindows64
           zip -r ../../LaneWeaver-Windows64.zip .
+          cd ../..
+          if [ ! -s LaneWeaver-Windows64.zip ]; then
+            echo "::error::Windows package is missing or empty."
+            exit 1
+          fi
+          size="$(wc -c < LaneWeaver-Windows64.zip | tr -d '[:space:]')"
+          echo "asset_name=LaneWeaver-Windows64.zip" >> "$GITHUB_OUTPUT"
+          echo "asset_size=$size" >> "$GITHUB_OUTPUT"
 
       - name: Attach to Release
         if: steps.preflight.outcome == 'success'
         uses: softprops/action-gh-release@v2
         with:
           files: LaneWeaver-Windows64.zip
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ steps.release-tag.outputs.tag_name }}
+          fail_on_unmatched_files: true
+          body: |
+            Build run: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            Asset: ${{ steps.package.outputs.asset_name }} (${{ steps.package.outputs.asset_size }} bytes)

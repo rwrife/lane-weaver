@@ -47,7 +47,8 @@ Layers (assembly definitions keep EditMode tests fast and engine-free where poss
 ## Packaging and distribution plan
 
 - `.github/workflows/release.yml`: on `v*` tag or manual dispatch, `windows-latest` GameCI StandaloneWindows64 build → zip → GitHub release asset. Never log secret values.
-- Android debug APK and iOS compile verification are CI lanes; Play/TestFlight uploads (using ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, ASC_TEAM_ID names only) are later opt-in milestones.
+- CI builds an Android debug APK and exports/compiles an iOS Simulator Xcode project; both lanes stop with an explicit blocked report if Unity license secrets are absent.
+- Release notes include the workflow run URL, asset name, and packaged byte size. Play/TestFlight uploads (using ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, ASC_TEAM_ID names only) are later opt-in milestones.
 - Identifier `com.infinityball.laneweaver` across Unity bundle ID, Android applicationId, iOS bundle ID, MSIX identity.
 - The real 1024x1024 `AppStore/icon.png` is copied into Unity assets and configured for Windows/Android/iOS by the editor utility. The setup and copy review still need Unity verification; store publishing is deferred.
 
