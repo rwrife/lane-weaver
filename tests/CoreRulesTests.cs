@@ -33,6 +33,23 @@ namespace Weaver.Core.Tests
             }
         }
 
+        [Fact]
+        public void RouteDifficultyCurvesIncreaseAndRemainDistinct()
+        {
+            foreach (RouteId route in Enum.GetValues(typeof(RouteId)))
+            {
+                float initial = RouteDifficulty.At(route, 0f);
+                float later = RouteDifficulty.At(route, 120f);
+                Assert.InRange(initial, 0f, 1f);
+                Assert.True(later > initial);
+                Assert.InRange(RouteDifficulty.At(route, 100000f), 0f, 1f);
+            }
+
+            Assert.NotEqual(RouteDifficulty.At(RouteId.NeonTunnel, 30f),
+                RouteDifficulty.At(RouteId.CoastalMetropolis, 30f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => RouteDifficulty.At(RouteId.DesertCanyon, float.NaN));
+        }
+
         [Theory]
         [InlineData(0f, 18f, 0.4f, 42f, 18f)]
         [InlineData(10f, 18f, 0.4f, 42f, 22f)]

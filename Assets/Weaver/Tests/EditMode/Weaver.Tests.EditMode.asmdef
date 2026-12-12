@@ -4,6 +4,7 @@
   "references": [
     "Weaver.Core",
     "Weaver.Persistence",
+    "Weaver.Routes",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],
