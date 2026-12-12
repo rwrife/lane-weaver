@@ -105,6 +105,32 @@ def main() -> int:
         if re.search(r"^\s*using\s+UnityEngine", body, re.M):
             err(f"{src.relative_to(ROOT)} references UnityEngine but Weaver.Core must stay pure C#")
 
+    # --- local-only privacy boundary --------------------------------------------
+    network_apis = re.compile(
+        r"\b(?:UnityWebRequest|HttpClient|WebRequest|WebClient|Socket|"
+        r"NSURLSession|NSURLConnection|HttpURLConnection)\b|android\.permission\.INTERNET"
+    )
+    for extension in ("*.cs", "*.java", "*.mm", "*.xml"):
+        for src in (ROOT / "Assets").rglob(extension):
+            if network_apis.search(src.read_text(errors="replace")):
+                err(f"{src.relative_to(ROOT)} references a network API; the game must stay offline")
+
+    if mf:
+        forbidden_packages = (
+            "com.unity.modules.unitywebrequest",
+            "com.unity.modules.unitywebrequestassetbundle",
+            "com.unity.modules.unitywebrequestaudio",
+            "com.unity.modules.unitywebrequesttexture",
+            "com.unity.modules.unitywebrequestwww",
+            "com.unity.modules.unityanalytics",
+        )
+        for package in forbidden_packages:
+            if package in deps:
+                err(f"manifest.json includes network module {package}")
+
+    if ps and re.search(r"^\s*submitAnalytics:\s*1\s*$", ps.read_text(), re.M):
+        err("ProjectSettings enables analytics; the game must stay offline")
+
     # --- test project ------------------------------------------------------------
     tp = ROOT / "tests" / "Weaver.Core.Tests.csproj"
     if not tp.is_file():
