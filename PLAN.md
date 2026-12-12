@@ -42,7 +42,7 @@ Layers (assembly definitions keep EditMode tests fast and engine-free where poss
 - If `UNITY_LICENSE`/`UNITY_EMAIL`/`UNITY_PASSWORD` are not available as repo secrets, mark the Unity job blocked and report it; never fake a green result.
 - Verification is host-side in Docker where applicable; never fabricate results.
 - The runtime bootstrap creates `Assets/Scenes/Main.unity` and adds it to Build Settings when Unity opens the project; the scene can be saved and committed after editor verification.
-- Current code includes pure-C# rules, the Desert Canyon loop, keyboard/gamepad/touch input, persisted accessibility settings, and checksummed local run history with platform file-picker implementations. The remaining milestones still require Unity Editor/PlayMode/player-build verification before completion.
+- Current code includes pure-C# rules, three route profiles, keyboard/gamepad/touch input, persisted accessibility and audio settings, checksummed local run history, procedural audio, and platform file-picker implementations. Unity Editor/PlayMode/player-build and mobile performance verification remain required before completion.
 
 ## Packaging and distribution plan
 

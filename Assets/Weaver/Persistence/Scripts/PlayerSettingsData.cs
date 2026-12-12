@@ -13,6 +13,9 @@ namespace Weaver.Persistence
         public bool limitFlashes = true;
         public bool highContrast;
         public bool tiltSteering;
+        public bool muteAll;
+        public float musicVolume = 0.65f;
+        public float sfxVolume = 0.7f;
         public float textScale = 1f;
         public Key leftKey = Key.A;
         public Key rightKey = Key.D;
@@ -40,6 +43,12 @@ namespace Weaver.Persistence
                 settings.textScale = float.IsNaN(settings.textScale) || float.IsInfinity(settings.textScale)
                     ? 1f
                     : Mathf.Clamp(settings.textScale, 0.8f, 1.6f);
+                settings.musicVolume = float.IsNaN(settings.musicVolume) || float.IsInfinity(settings.musicVolume)
+                    ? 0.65f
+                    : Mathf.Clamp01(settings.musicVolume);
+                settings.sfxVolume = float.IsNaN(settings.sfxVolume) || float.IsInfinity(settings.sfxVolume)
+                    ? 0.7f
+                    : Mathf.Clamp01(settings.sfxVolume);
                 if (!Enum.IsDefined(typeof(Key), settings.leftKey)) settings.leftKey = Key.A;
                 if (!Enum.IsDefined(typeof(Key), settings.rightKey)) settings.rightKey = Key.D;
                 if (!Enum.IsDefined(typeof(RouteId), settings.route)) settings.route = RouteId.DesertCanyon;

@@ -10,6 +10,7 @@ using Weaver.Core;
 using Weaver.Input;
 using Weaver.Physics;
 using Weaver.Persistence;
+using Weaver.Presentation;
 using Weaver.Routes;
 
 namespace Weaver.UI
@@ -19,25 +20,23 @@ namespace Weaver.UI
         private const float LaneWidth = 3.2f;
         private const float SpawnZ = 75f;
         private const int VehicleCount = 18;
-        private static readonly Color[] VehicleColors =
-        {
-            new Color(0.91f, 0.25f, 0.18f),
-            new Color(0.96f, 0.63f, 0.19f),
-            new Color(0.31f, 0.62f, 0.84f),
-            new Color(0.7f, 0.36f, 0.68f)
-        };
 
         private readonly TrafficVehicleController[] _vehicles = new TrafficVehicleController[VehicleCount];
+        private readonly Material[] _vehicleMaterials = new Material[VehicleCount];
+        private readonly GameObject[] _speedLines = new GameObject[6];
         private readonly List<Material> _ownedMaterials = new List<Material>();
         private Camera _camera;
         private MotorcycleController _motorcycle;
         private RoadSegmentPool _road;
+        private ParallaxBackdrop _backdrop;
+        private ProceduralAudioMixer _audioMixer;
         private PlayerInputReader _input;
         private TrafficScheduler _scheduler;
         private ScoreState _score;
         private RouteDefinition _route;
         private Material _roadMaterial;
         private Material _markingMaterial;
+        private Material _floorMaterial;
         private Text _distanceLabel;
         private Text _scoreLabel;
         private Text _statusLabel;
@@ -51,7 +50,17 @@ namespace Weaver.UI
         private Button _optionsButton;
         private Button _leftButton;
         private Button _rightButton;
+        private Button _routeAudioButton;
+        private Button _routeCycleButton;
+        private Button _muteButton;
+        private Slider _musicSlider;
+        private Slider _sfxSlider;
+        private Text _audioRouteLabel;
+        private Text _musicValueLabel;
+        private Text _sfxValueLabel;
+        private Text _qualityLabel;
         private GameObject _settingsPanel;
+        private GameObject _audioPanel;
         private readonly List<Text> _textLabels = new List<Text>();
         private readonly List<int> _fontSizes = new List<int>();
         private readonly List<Image> _buttonImages = new List<Image>();
@@ -66,6 +75,8 @@ namespace Weaver.UI
         private float _elapsed;
         private float _distance;
         private float _spawnTimer;
+        private float _shakeTime;
+        private Vector3 _cameraBasePosition;
         private bool _started;
         private bool _gameOver;
         private bool _paused;
@@ -84,11 +95,12 @@ namespace Weaver.UI
             _settingsStore = new SettingsStore();
             _settings = _settingsStore.Load();
             LoadRecordBook();
-            _route = ScriptableObject.CreateInstance<RouteDefinition>();
+            _route = RouteDefinition.Create(_settings.route);
             _roadMaterial = MakeMaterial(_route.roadColor);
             _markingMaterial = MakeMaterial(_route.markingColor);
             BuildWorld();
             BuildInterface();
+            ApplyRouteQuality();
             ApplyAccessibilitySettings();
             ShowStartScreen();
         }
@@ -97,6 +109,7 @@ namespace Weaver.UI
         {
             if (!_started)
             {
+                UpdateSpeedEffects(0f);
                 if (ProcessBindingCapture()) return;
                 if (_input.RestartPressed()) StartRun();
                 return;
@@ -104,6 +117,7 @@ namespace Weaver.UI
 
             if (_gameOver)
             {
+                UpdateSpeedEffects(0f);
                 if (_input.RestartPressed()) StartRun();
                 return;
             }
@@ -112,20 +126,28 @@ namespace Weaver.UI
             if (_input.PausePressed()) TogglePause();
             if (_paused)
             {
+                _audioMixer.SetEngineSpeed(0f, false);
+                UpdateSpeedEffects(0f);
                 ProcessBindingCapture();
                 return;
             }
 
             int shift = _input.ReadLaneChange();
-            if (shift != 0) _motorcycle.Shift(shift);
+            if (shift != 0)
+            {
+                _motorcycle.Shift(shift);
+                _audioMixer.PlayLaneChange();
+            }
 
             float deltaTime = Time.deltaTime;
             _elapsed += deltaTime;
             float speed = RoadMath.Speed(_elapsed, 18f, 0.35f, 42f);
             float travel = speed * deltaTime;
+            _audioMixer.SetEngineSpeed(speed, true);
             _distance += travel;
             _motorcycle.Tick(deltaTime, LaneWidth);
             _road.Tick(travel);
+            _backdrop.Tick(travel, _settings.reducedMotion);
             TickTraffic(travel);
 
             _spawnTimer -= deltaTime;
@@ -137,12 +159,14 @@ namespace Weaver.UI
             }
 
             UpdateHud();
+            UpdateSpeedEffects(speed);
         }
 
         private void BuildWorld()
         {
             _camera = new GameObject("Road camera").AddComponent<Camera>();
             _camera.transform.position = new Vector3(0f, 21f, -22f);
+            _cameraBasePosition = _camera.transform.position;
             _camera.transform.rotation = Quaternion.Euler(35f, 0f, 0f);
             _camera.fieldOfView = 58f;
             _camera.farClipPlane = 180f;
@@ -151,9 +175,18 @@ namespace Weaver.UI
             _camera.allowHDR = false;
             _camera.gameObject.AddComponent<AudioListener>();
 
-            GameObject floor = CreatePrimitive("Canyon floor", PrimitiveType.Plane,
-                new Vector3(0f, -0.5f, 45f), new Vector3(40f, 1f, 180f), _route.sceneryColor);
+            _floorMaterial = MakeMaterial(_route.sceneryColor);
+            GameObject floor = CreatePrimitive("Route floor", PrimitiveType.Plane,
+                new Vector3(0f, -0.5f, 45f), new Vector3(40f, 1f, 180f), _floorMaterial);
             RemoveCollider(floor);
+
+            _backdrop = new GameObject("Parallax backdrop").AddComponent<ParallaxBackdrop>();
+            _backdrop.transform.position = new Vector3(0f, 0f, -8f);
+            _backdrop.Initialize(_route.sceneryColor, _route.markingColor, _route.skyColor);
+
+            _audioMixer = gameObject.AddComponent<ProceduralAudioMixer>();
+            _audioMixer.Configure(_settings.musicVolume, _settings.sfxVolume, _settings.muteAll,
+                _route.ambientToneHz, _route.ambientNoise);
 
             _road = new GameObject("Road segment pool").AddComponent<RoadSegmentPool>();
             _road.Initialize(_roadMaterial, _markingMaterial);
@@ -161,8 +194,9 @@ namespace Weaver.UI
 
             for (int i = 0; i < _vehicles.Length; i++)
             {
+                _vehicleMaterials[i] = MakeMaterial(_route.trafficColors[i % _route.trafficColors.Length]);
                 GameObject vehicle = CreatePrimitive("Pooled traffic " + i, PrimitiveType.Cube,
-                    Vector3.zero, new Vector3(1.7f, 1.3f, 3.4f), MakeMaterial(VehicleColors[i % VehicleColors.Length]));
+                    Vector3.zero, new Vector3(1.7f, 1.3f, 3.4f), _vehicleMaterials[i]);
                 vehicle.transform.SetParent(transform, true);
                 _vehicles[i] = vehicle.AddComponent<TrafficVehicleController>();
                 vehicle.SetActive(false);
@@ -225,15 +259,18 @@ namespace Weaver.UI
             _rightButton = MakeButton(canvas.transform, "›", new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-130f, 145f), new Vector2(150f, 130f), () => _input.QueueLaneChange(1));
             BuildSettingsPanel(canvas.transform);
+            BuildRouteAudioPanel(canvas.transform);
+            BuildSpeedLines(canvas.transform);
             SetTouchControlsVisible(Touchscreen.current != null);
             _restartButton.gameObject.SetActive(false);
             _settingsPanel.SetActive(false);
+            _audioPanel.SetActive(false);
         }
 
         private void ShowStartScreen()
         {
             _started = false;
-            _statusLabel.text = "LANE WEAVER\nDESERT CANYON";
+            _statusLabel.text = "LANE WEAVER\n" + _route.routeName.ToUpperInvariant();
             UpdateRecordsSummary();
             _restartButton.GetComponentInChildren<Text>().text = "START RIDE";
             _restartButton.gameObject.SetActive(true);
@@ -247,12 +284,13 @@ namespace Weaver.UI
             _elapsed = 0f;
             _distance = 0f;
             _spawnTimer = 0.6f;
-            _scheduler = new TrafficScheduler((uint)Random.Range(1, int.MaxValue), 3, _route.difficulty);
+            _scheduler = new TrafficScheduler((uint)Random.Range(1, int.MaxValue), 3, _route.routeId);
             _score = new ScoreState();
             _gameOver = false;
             _paused = false;
             _started = true;
             _settingsPanel.SetActive(false);
+            _audioPanel.SetActive(false);
             _optionsButton.gameObject.SetActive(false);
             _motorcycle.ResetToCenter();
             for (int i = 0; i < _vehicles.Length; i++) _vehicles[i].Despawn();
@@ -284,7 +322,11 @@ namespace Weaver.UI
                 }
 
                 if (previousZ > 1.7f && position.z <= 1.7f && Mathf.Abs(playerX - position.x) < LaneWidth * 1.2f)
+                {
                     _score.CleanPass(100);
+                    _audioMixer.PlayPassBy();
+                    _shakeTime = 0.11f;
+                }
             }
         }
 
@@ -305,6 +347,7 @@ namespace Weaver.UI
             if (!_started || _gameOver) return;
             _gameOver = true;
             _score.Collision();
+            _audioMixer.SetEngineSpeed(0f, false);
             SaveCompletedRun();
             _statusLabel.text = "RUN OVER\n" + Mathf.FloorToInt(_distance).ToString("N0") + " m";
             _restartButton.GetComponentInChildren<Text>().text = "RIDE AGAIN";
@@ -318,6 +361,7 @@ namespace Weaver.UI
             if (!_started || _gameOver) return;
             _paused = !_paused;
             _settingsPanel.SetActive(false);
+            _audioPanel.SetActive(false);
             _optionsButton.gameObject.SetActive(_paused);
             _statusLabel.text = _paused ? "PAUSED" : "";
             _pauseButton.GetComponentInChildren<Text>().text = _paused ? "RESUME" : "PAUSE";
@@ -357,7 +401,7 @@ namespace Weaver.UI
             RectTransform panelRect = _settingsPanel.GetComponent<RectTransform>();
             panelRect.anchorMin = new Vector2(0.5f, 0.5f);
             panelRect.anchorMax = new Vector2(0.5f, 0.5f);
-            panelRect.sizeDelta = new Vector2(760f, 1010f);
+            panelRect.sizeDelta = new Vector2(760f, 1120f);
             _settingsPanel.GetComponent<Image>().color = new Color(0.025f, 0.055f, 0.09f, 0.98f);
 
             _settingsTitleLabel = MakeText(_settingsPanel.transform, "ACCESSIBILITY & CONTROLS", 36, TextAnchor.MiddleCenter,
@@ -387,13 +431,105 @@ namespace Weaver.UI
                 new Vector2(0f, -780f), new Vector2(620f, 64f), ImportRecords);
             MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -855f), new Vector2(620f, 64f), ResetRecords);
+            _routeAudioButton = MakeButton(_settingsPanel.transform, "ROUTE & AUDIO", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -930f), new Vector2(620f, 64f), OpenRouteAudio);
             MakeButton(_settingsPanel.transform, "DONE", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 25f), new Vector2(300f, 64f), CloseSettings);
             UpdateSettingsLabels();
         }
 
+        private void BuildRouteAudioPanel(Transform parent)
+        {
+            _audioPanel = new GameObject("Route and audio settings", typeof(RectTransform), typeof(Image));
+            _audioPanel.transform.SetParent(parent, false);
+            RectTransform panelRect = _audioPanel.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(760f, 790f);
+            _audioPanel.GetComponent<Image>().color = new Color(0.025f, 0.055f, 0.09f, 0.98f);
+
+            MakeText(_audioPanel.transform, "ROUTE & AUDIO", 36, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -58f), new Vector2(700f, 70f));
+            _audioRouteLabel = MakeText(_audioPanel.transform, "", 24, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -125f), new Vector2(700f, 52f));
+            _routeCycleButton = MakeButton(_audioPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -190f), new Vector2(620f, 62f), CycleRoute);
+            _musicValueLabel = MakeText(_audioPanel.transform, "", 22, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -275f), new Vector2(620f, 44f));
+            _musicSlider = MakeSlider(_audioPanel.transform, "Music volume", -330f, _settings.musicVolume,
+                value => { _settings.musicVolume = value; _audioMixer.SetMusicVolume(value); UpdateRouteAudioLabels(); });
+            _sfxValueLabel = MakeText(_audioPanel.transform, "", 22, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -420f), new Vector2(620f, 44f));
+            _sfxSlider = MakeSlider(_audioPanel.transform, "Effects volume", -475f, _settings.sfxVolume,
+                value => { _settings.sfxVolume = value; _audioMixer.SetSfxVolume(value); UpdateRouteAudioLabels(); });
+            _muteButton = MakeButton(_audioPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -555f), new Vector2(620f, 62f), ToggleMuteAll);
+            _qualityLabel = MakeText(_audioPanel.transform, "", 18, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -625f), new Vector2(680f, 48f));
+            MakeButton(_audioPanel.transform, "BACK", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 28f), new Vector2(300f, 62f), CloseRouteAudio);
+            UpdateRouteAudioLabels();
+        }
+
+        private Slider MakeSlider(Transform parent, string name, float y, float value, Action<float> changed)
+        {
+            GameObject root = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Slider));
+            root.transform.SetParent(parent, false);
+            RectTransform rootRect = root.GetComponent<RectTransform>();
+            rootRect.anchorMin = rootRect.anchorMax = new Vector2(0.5f, 1f);
+            rootRect.anchoredPosition = new Vector2(0f, y);
+            rootRect.sizeDelta = new Vector2(560f, 40f);
+            root.GetComponent<Image>().color = new Color(0.12f, 0.17f, 0.23f);
+
+            GameObject fillArea = new GameObject("Fill area", typeof(RectTransform));
+            fillArea.transform.SetParent(root.transform, false);
+            RectTransform fillAreaRect = fillArea.GetComponent<RectTransform>();
+            fillAreaRect.anchorMin = new Vector2(0f, 0.25f);
+            fillAreaRect.anchorMax = new Vector2(1f, 0.75f);
+            fillAreaRect.offsetMin = new Vector2(12f, 0f);
+            fillAreaRect.offsetMax = new Vector2(-12f, 0f);
+            GameObject fill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fill.transform.SetParent(fillArea.transform, false);
+            RectTransform fillRect = fill.GetComponent<RectTransform>();
+            fillRect.anchorMin = Vector2.zero;
+            fillRect.anchorMax = Vector2.one;
+            fillRect.offsetMin = fillRect.offsetMax = Vector2.zero;
+            fill.GetComponent<Image>().color = _route.markingColor;
+
+            GameObject handleArea = new GameObject("Handle area", typeof(RectTransform));
+            handleArea.transform.SetParent(root.transform, false);
+            RectTransform handleAreaRect = handleArea.GetComponent<RectTransform>();
+            handleAreaRect.anchorMin = Vector2.zero;
+            handleAreaRect.anchorMax = Vector2.one;
+            handleAreaRect.offsetMin = new Vector2(12f, 0f);
+            handleAreaRect.offsetMax = new Vector2(-12f, 0f);
+            GameObject handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handle.transform.SetParent(handleArea.transform, false);
+            RectTransform handleRect = handle.GetComponent<RectTransform>();
+            handleRect.anchorMin = new Vector2(0f, 0.5f);
+            handleRect.anchorMax = new Vector2(0f, 0.5f);
+            handleRect.sizeDelta = new Vector2(28f, 46f);
+            handle.GetComponent<Image>().color = Color.white;
+
+            Slider slider = root.GetComponent<Slider>();
+            slider.targetGraphic = handle.GetComponent<Image>();
+            slider.fillRect = fillRect;
+            slider.handleRect = handleRect;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.value = Mathf.Clamp01(value);
+            slider.onValueChanged.AddListener(v => changed(v));
+            EventTrigger trigger = root.AddComponent<EventTrigger>();
+            var pointerUp = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
+            pointerUp.callback.AddListener(_ => SaveSettings());
+            trigger.triggers.Add(pointerUp);
+            return slider;
+        }
+
         private void OpenSettings()
         {
+            _audioPanel.SetActive(false);
             _settingsPanel.SetActive(true);
             UpdateSettingsLabels();
             if (EventSystem.current != null)
@@ -403,10 +539,29 @@ namespace Weaver.UI
         private void CloseSettings()
         {
             _settingsPanel.SetActive(false);
+            _audioPanel.SetActive(false);
             _confirmReset = false;
             if (_settingsStateLabel != null) _settingsStateLabel.text = "";
             if (EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject(_optionsButton.gameObject.activeInHierarchy ? _optionsButton.gameObject : null);
+        }
+
+        private void OpenRouteAudio()
+        {
+            _settingsPanel.SetActive(false);
+            _audioPanel.SetActive(true);
+            UpdateRouteAudioLabels();
+            if (EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(_routeCycleButton.gameObject);
+        }
+
+        private void CloseRouteAudio()
+        {
+            _audioPanel.SetActive(false);
+            _settingsPanel.SetActive(true);
+            SaveSettings();
+            if (EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(_routeAudioButton.gameObject);
         }
 
         private void ToggleReducedMotion()
@@ -506,9 +661,124 @@ namespace Weaver.UI
                     case 7: label.text = "EXPORT RECORDS"; break;
                     case 8: label.text = "RESTORE RECORDS"; break;
                     case 9: label.text = _confirmReset ? "CONFIRM DELETE RECORDS" : "RESET LOCAL RECORDS"; break;
-                    case 10: label.text = "DONE"; break;
+                    case 10: label.text = "ROUTE & AUDIO"; break;
+                    case 11: label.text = "DONE"; break;
                 }
             }
+        }
+
+        private void CycleRoute()
+        {
+            int next = ((int)_settings.route + 1) % Enum.GetValues(typeof(RouteId)).Length;
+            _settings.route = (RouteId)next;
+            ApplyRoute(_settings.route);
+            SaveSettings();
+            if (!_started) _statusLabel.text = "LANE WEAVER\n" + _route.routeName.ToUpperInvariant();
+            UpdateRecordsSummary();
+            UpdateRouteAudioLabels();
+        }
+
+        private void ToggleMuteAll()
+        {
+            _settings.muteAll = !_settings.muteAll;
+            _audioMixer.SetMuteAll(_settings.muteAll);
+            SaveSettings();
+            UpdateRouteAudioLabels();
+        }
+
+        private void ApplyRoute(RouteId routeId)
+        {
+            if (_route != null) Destroy(_route);
+            _route = RouteDefinition.Create(routeId);
+            if (_camera != null) _camera.backgroundColor = _route.skyColor;
+            if (_roadMaterial != null) _roadMaterial.color = _route.roadColor;
+            if (_markingMaterial != null) _markingMaterial.color = _route.markingColor;
+            if (_floorMaterial != null) _floorMaterial.color = _route.sceneryColor;
+            if (_backdrop != null) _backdrop.SetPalette(_route.sceneryColor, _route.markingColor, _route.skyColor);
+            for (int i = 0; i < _speedLines.Length; i++)
+                if (_speedLines[i] != null) _speedLines[i].GetComponent<Image>().color = _route.markingColor;
+            for (int i = 0; i < _vehicleMaterials.Length; i++)
+                if (_vehicleMaterials[i] != null)
+                    _vehicleMaterials[i].color = _route.trafficColors[i % _route.trafficColors.Length];
+            if (_audioMixer != null)
+                _audioMixer.Configure(_settings.musicVolume, _settings.sfxVolume, _settings.muteAll,
+                    _route.ambientToneHz, _route.ambientNoise);
+            ApplyRouteQuality();
+            UpdateRouteAudioLabels();
+        }
+
+        private void ApplyRouteQuality()
+        {
+            if (_camera == null || !Application.isMobilePlatform) return;
+            Application.targetFrameRate = 60;
+            QualitySettings.vSyncCount = 0;
+            QualitySettings.pixelLightCount = _route.mobileQualityTier == 0 ? 0 : 1;
+            QualitySettings.shadows = _route.mobileQualityTier >= 2 ? ShadowQuality.HardOnly : ShadowQuality.Disable;
+            _camera.allowMSAA = _route.mobileQualityTier >= 2;
+        }
+
+        private void UpdateRouteAudioLabels()
+        {
+            if (_audioPanel == null) return;
+            if (_audioRouteLabel != null) _audioRouteLabel.text = "CURRENT ROUTE: " + _route.routeName;
+            if (_routeCycleButton != null)
+                _routeCycleButton.GetComponentInChildren<Text>().text = "CHANGE ROUTE: " + _route.routeName;
+            if (_musicSlider != null)
+            {
+                _musicSlider.SetValueWithoutNotify(_settings.musicVolume);
+                _musicValueLabel.text = "Music: " + Mathf.RoundToInt(_settings.musicVolume * 100f) + "%";
+            }
+            if (_sfxSlider != null)
+            {
+                _sfxSlider.SetValueWithoutNotify(_settings.sfxVolume);
+                _sfxValueLabel.text = "Effects: " + Mathf.RoundToInt(_settings.sfxVolume * 100f) + "%";
+            }
+            if (_muteButton != null)
+                _muteButton.GetComponentInChildren<Text>().text = "Mute all: " + (_settings.muteAll ? "On" : "Off");
+            if (_qualityLabel != null)
+            {
+                string tier = _route.mobileQualityTier == 0 ? "Low" : _route.mobileQualityTier == 1 ? "Balanced" : "High";
+                _qualityLabel.text = "Mobile tier: " + tier + " · 60 FPS target; device results not measured";
+            }
+        }
+
+        private void BuildSpeedLines(Transform canvas)
+        {
+            for (int i = 0; i < _speedLines.Length; i++)
+            {
+                GameObject line = new GameObject("Speed line " + i, typeof(RectTransform), typeof(Image));
+                line.transform.SetParent(canvas, false);
+                RectTransform rect = line.GetComponent<RectTransform>();
+                bool left = i % 2 == 0;
+                rect.anchorMin = rect.anchorMax = new Vector2(left ? 0f : 1f, 0.18f + (i / 2) * 0.22f);
+                rect.sizeDelta = new Vector2(6f, 55f + (i % 3) * 18f);
+                rect.anchoredPosition = new Vector2(left ? 95f : -95f, 0f);
+                rect.localRotation = Quaternion.Euler(0f, 0f, left ? 14f : -14f);
+                Image image = line.GetComponent<Image>();
+                image.color = _route.markingColor;
+                image.raycastTarget = false;
+                line.SetActive(false);
+                _speedLines[i] = line;
+            }
+        }
+
+        private void UpdateSpeedEffects(float speed)
+        {
+            bool active = _started && !_paused && !_gameOver && !_settings.reducedMotion && speed > 32f;
+            for (int i = 0; i < _speedLines.Length; i++)
+                if (_speedLines[i] != null) _speedLines[i].SetActive(active);
+
+            if (_camera == null) return;
+            if (_settings.reducedMotion || !_started || _paused || _gameOver)
+            {
+                _shakeTime = 0f;
+                _camera.transform.position = _cameraBasePosition;
+                return;
+            }
+
+            _shakeTime = Mathf.Max(0f, _shakeTime - Time.unscaledDeltaTime);
+            float offset = _shakeTime > 0f ? Mathf.Sin(Time.unscaledTime * 42f) * 0.07f : 0f;
+            _camera.transform.position = _cameraBasePosition + Vector3.right * offset;
         }
 
         private void LoadRecordBook()

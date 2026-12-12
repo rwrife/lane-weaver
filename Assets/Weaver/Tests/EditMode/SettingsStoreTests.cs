@@ -32,6 +32,9 @@ namespace Weaver.Tests.EditMode
                 limitFlashes = false,
                 highContrast = true,
                 tiltSteering = true,
+                muteAll = true,
+                musicVolume = 0.35f,
+                sfxVolume = 0.85f,
                 textScale = 1.4f,
                 leftKey = Key.Q,
                 rightKey = Key.E,
@@ -43,6 +46,9 @@ namespace Weaver.Tests.EditMode
             Assert.IsFalse(loaded.limitFlashes);
             Assert.IsTrue(loaded.highContrast);
             Assert.IsTrue(loaded.tiltSteering);
+            Assert.IsTrue(loaded.muteAll);
+            Assert.AreEqual(0.35f, loaded.musicVolume, 0.001f);
+            Assert.AreEqual(0.85f, loaded.sfxVolume, 0.001f);
             Assert.AreEqual(1.4f, loaded.textScale, 0.001f);
             Assert.AreEqual(Key.Q, loaded.leftKey);
             Assert.AreEqual(Key.E, loaded.rightKey);
@@ -55,6 +61,9 @@ namespace Weaver.Tests.EditMode
             PlayerSettingsData settings = new SettingsStore(_root).Load();
             Assert.IsTrue(settings.limitFlashes);
             Assert.IsFalse(settings.tiltSteering);
+            Assert.IsFalse(settings.muteAll);
+            Assert.AreEqual(0.65f, settings.musicVolume, 0.001f);
+            Assert.AreEqual(0.7f, settings.sfxVolume, 0.001f);
             Assert.AreEqual(1f, settings.textScale);
             Assert.AreEqual(Key.A, settings.leftKey);
             Assert.AreEqual(Key.D, settings.rightKey);
