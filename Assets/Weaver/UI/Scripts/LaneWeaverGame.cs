@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -42,6 +43,9 @@ namespace Weaver.UI
         private Text _statusLabel;
         private Text _promptLabel;
         private Text _settingsStateLabel;
+        private Text _settingsTitleLabel;
+        private Text _panelRecordsLabel;
+        private Text _recordsLabel;
         private Button _pauseButton;
         private Button _restartButton;
         private Button _optionsButton;
@@ -53,7 +57,12 @@ namespace Weaver.UI
         private readonly List<Image> _buttonImages = new List<Image>();
         private SettingsStore _settingsStore;
         private PlayerSettingsData _settings;
+        private RecordBookStore _recordBookStore;
+        private RecordBookData _recordBook;
+        private RecordFilePickerReceiver _filePickerReceiver;
         private CanvasScaler _canvasScaler;
+        private bool _recordBookCorrupt;
+        private bool _confirmReset;
         private float _elapsed;
         private float _distance;
         private float _spawnTimer;
@@ -74,6 +83,7 @@ namespace Weaver.UI
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             _settingsStore = new SettingsStore();
             _settings = _settingsStore.Load();
+            LoadRecordBook();
             _route = ScriptableObject.CreateInstance<RouteDefinition>();
             _roadMaterial = MakeMaterial(_route.roadColor);
             _markingMaterial = MakeMaterial(_route.markingColor);
@@ -175,6 +185,8 @@ namespace Weaver.UI
 
             _input = new GameObject("Player input").AddComponent<PlayerInputReader>();
             _input.Configure(_settings.leftKey, _settings.rightKey, _settings.tiltSteering);
+            _filePickerReceiver = gameObject.AddComponent<RecordFilePickerReceiver>();
+            _filePickerReceiver.Completed = HandleRecordPickerResponse;
         }
 
         private void BuildInterface()
@@ -199,6 +211,8 @@ namespace Weaver.UI
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(900f, 54f));
             _statusLabel = MakeText(canvas.transform, "", 52, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 0.58f), new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(1100f, 180f));
+            _recordsLabel = MakeText(canvas.transform, "", 27, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.4f), new Vector2(0.5f, 0.4f), Vector2.zero, new Vector2(1100f, 140f));
 
             _pauseButton = MakeButton(canvas.transform, "PAUSE", new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-110f, -65f), new Vector2(160f, 72f), TogglePause);
@@ -220,10 +234,12 @@ namespace Weaver.UI
         {
             _started = false;
             _statusLabel.text = "LANE WEAVER\nDESERT CANYON";
+            UpdateRecordsSummary();
             _restartButton.GetComponentInChildren<Text>().text = "START RIDE";
             _restartButton.gameObject.SetActive(true);
             _pauseButton.gameObject.SetActive(false);
             _optionsButton.gameObject.SetActive(true);
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(_restartButton.gameObject);
         }
 
         public void StartRun()
@@ -244,6 +260,7 @@ namespace Weaver.UI
             _restartButton.gameObject.SetActive(false);
             _pauseButton.gameObject.SetActive(true);
             _pauseButton.GetComponentInChildren<Text>().text = "PAUSE";
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             UpdateHud();
         }
 
@@ -285,8 +302,10 @@ namespace Weaver.UI
 
         public void EndRun()
         {
+            if (!_started || _gameOver) return;
             _gameOver = true;
             _score.Collision();
+            SaveCompletedRun();
             _statusLabel.text = "RUN OVER\n" + Mathf.FloorToInt(_distance).ToString("N0") + " m";
             _restartButton.GetComponentInChildren<Text>().text = "RIDE AGAIN";
             _restartButton.gameObject.SetActive(true);
@@ -303,6 +322,7 @@ namespace Weaver.UI
             _statusLabel.text = _paused ? "PAUSED" : "";
             _pauseButton.GetComponentInChildren<Text>().text = _paused ? "RESUME" : "PAUSE";
             Time.timeScale = _paused ? 0f : 1f;
+            if (_paused && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(_optionsButton.gameObject);
         }
 
         private void UpdateHud()
@@ -337,30 +357,38 @@ namespace Weaver.UI
             RectTransform panelRect = _settingsPanel.GetComponent<RectTransform>();
             panelRect.anchorMin = new Vector2(0.5f, 0.5f);
             panelRect.anchorMax = new Vector2(0.5f, 0.5f);
-            panelRect.sizeDelta = new Vector2(760f, 820f);
+            panelRect.sizeDelta = new Vector2(760f, 1010f);
             _settingsPanel.GetComponent<Image>().color = new Color(0.025f, 0.055f, 0.09f, 0.98f);
 
-            MakeText(_settingsPanel.transform, "ACCESSIBILITY & CONTROLS", 36, TextAnchor.MiddleCenter,
+            _settingsTitleLabel = MakeText(_settingsPanel.transform, "ACCESSIBILITY & CONTROLS", 36, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -58f), new Vector2(700f, 70f));
             _settingsStateLabel = MakeText(_settingsPanel.transform, "", 20, TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 85f), new Vector2(680f, 46f));
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 110f), new Vector2(680f, 46f));
+            _panelRecordsLabel = MakeText(_settingsPanel.transform, "", 22, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -112f), new Vector2(680f, 48f));
 
             MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -160f), new Vector2(620f, 66f), ToggleReducedMotion);
+                new Vector2(0f, -180f), new Vector2(620f, 64f), ToggleReducedMotion);
             MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -245f), new Vector2(620f, 66f), ToggleFlashLimit);
+                new Vector2(0f, -255f), new Vector2(620f, 64f), ToggleFlashLimit);
             MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -330f), new Vector2(620f, 66f), ToggleHighContrast);
+                new Vector2(0f, -330f), new Vector2(620f, 64f), ToggleHighContrast);
             MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -415f), new Vector2(620f, 66f), ToggleTilt);
+                new Vector2(0f, -405f), new Vector2(620f, 64f), ToggleTilt);
             MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -500f), new Vector2(620f, 66f), CycleTextScale);
+                new Vector2(0f, -480f), new Vector2(620f, 64f), CycleTextScale);
             MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -585f), new Vector2(300f, 66f), () => _input.BeginBindingCapture(true));
+                new Vector2(0f, -555f), new Vector2(300f, 64f), () => _input.BeginBindingCapture(true));
             MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -665f), new Vector2(300f, 66f), () => _input.BeginBindingCapture(false));
+                new Vector2(0f, -630f), new Vector2(300f, 64f), () => _input.BeginBindingCapture(false));
+            MakeButton(_settingsPanel.transform, "EXPORT RECORDS", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -705f), new Vector2(620f, 64f), ExportRecords);
+            MakeButton(_settingsPanel.transform, "RESTORE RECORDS", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -780f), new Vector2(620f, 64f), ImportRecords);
+            MakeButton(_settingsPanel.transform, "", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -855f), new Vector2(620f, 64f), ResetRecords);
             MakeButton(_settingsPanel.transform, "DONE", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 25f), new Vector2(300f, 66f), CloseSettings);
+                new Vector2(0f, 25f), new Vector2(300f, 64f), CloseSettings);
             UpdateSettingsLabels();
         }
 
@@ -368,12 +396,17 @@ namespace Weaver.UI
         {
             _settingsPanel.SetActive(true);
             UpdateSettingsLabels();
+            if (EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(_settingsPanel.GetComponentInChildren<Button>().gameObject);
         }
 
         private void CloseSettings()
         {
             _settingsPanel.SetActive(false);
+            _confirmReset = false;
             if (_settingsStateLabel != null) _settingsStateLabel.text = "";
+            if (EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(_optionsButton.gameObject.activeInHierarchy ? _optionsButton.gameObject : null);
         }
 
         private void ToggleReducedMotion()
@@ -448,10 +481,16 @@ namespace Weaver.UI
             if (_settingsPanel == null) return;
             Text[] labels = _settingsPanel.GetComponentsInChildren<Text>();
             int buttonIndex = 0;
-            labels[0].text = "ACCESSIBILITY & CONTROLS";
-            for (int i = 1; i < labels.Length; i++)
+            _settingsTitleLabel.text = "ACCESSIBILITY & CONTROLS";
+            if (_panelRecordsLabel != null)
+                _panelRecordsLabel.text = _recordBookCorrupt
+                    ? "Records are damaged. Restore a backup or reset them."
+                    : "RUNS " + _recordBook.runs.Count + "  •  BEST " + _recordBook.BestDistance(_route.routeName)
+                        + " m  •  CLEAN CHAIN " + _recordBook.BestCleanPassChain(_route.routeName);
+            for (int i = 0; i < labels.Length; i++)
             {
                 Text label = labels[i];
+                if (label == _settingsTitleLabel || label == _settingsStateLabel || label == _panelRecordsLabel) continue;
                 Button button = label.GetComponentInParent<Button>();
                 if (button == null) continue;
 
@@ -464,8 +503,194 @@ namespace Weaver.UI
                     case 4: label.text = "Text size: " + Mathf.RoundToInt(_settings.textScale * 100f) + "%"; break;
                     case 5: label.text = "Remap left: " + _settings.leftKey; break;
                     case 6: label.text = "Remap right: " + _settings.rightKey; break;
-                    case 7: label.text = "DONE"; break;
+                    case 7: label.text = "EXPORT RECORDS"; break;
+                    case 8: label.text = "RESTORE RECORDS"; break;
+                    case 9: label.text = _confirmReset ? "CONFIRM DELETE RECORDS" : "RESET LOCAL RECORDS"; break;
+                    case 10: label.text = "DONE"; break;
                 }
+            }
+        }
+
+        private void LoadRecordBook()
+        {
+            _recordBookStore = new RecordBookStore();
+            try
+            {
+                _recordBook = _recordBookStore.Load();
+            }
+            catch (InvalidDataException exception)
+            {
+                _recordBook = new RecordBookData();
+                _recordBookCorrupt = true;
+                Debug.LogWarning("Saved records were rejected: " + exception.Message);
+            }
+            catch (IOException exception)
+            {
+                _recordBook = new RecordBookData();
+                _recordBookCorrupt = true;
+                Debug.LogWarning("Saved records could not be read: " + exception.Message);
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                _recordBook = new RecordBookData();
+                _recordBookCorrupt = true;
+                Debug.LogWarning("Saved records could not be read: " + exception.Message);
+            }
+        }
+
+        private void SaveCompletedRun()
+        {
+            if (_recordBookCorrupt) return;
+
+            _recordBook.runs.Add(new RunHistoryRecord
+            {
+                route = _route.routeName,
+                distanceMeters = Mathf.Max(0, Mathf.FloorToInt(_distance)),
+                cleanPassChain = _score.BestCleanPassChain,
+                score = _score.Score,
+                completedUtcTicks = DateTime.UtcNow.Ticks
+            });
+            if (_recordBook.runs.Count > 1000) _recordBook.runs.RemoveAt(0);
+
+            try
+            {
+                _recordBookStore.Save(_recordBook);
+            }
+            catch (IOException exception)
+            {
+                Debug.LogError("Run records could not be saved: " + exception.Message);
+                _settingsStateLabel.text = "Run ended, but records could not be saved.";
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                Debug.LogError("Run records could not be saved: " + exception.Message);
+                _settingsStateLabel.text = "Run ended, but device storage is not writable.";
+            }
+
+            UpdateRecordsSummary();
+            UpdateSettingsLabels();
+        }
+
+        private void UpdateRecordsSummary()
+        {
+            if (_recordsLabel == null || _recordBook == null) return;
+            if (_recordBookCorrupt)
+            {
+                _recordsLabel.text = "RECORDS DAMAGED — open OPTIONS to restore or reset";
+                return;
+            }
+
+            var summary = new System.Text.StringBuilder();
+            summary.Append("BEST  ").Append(_recordBook.BestDistance(_route.routeName)).Append(" m     CLEAN CHAIN  ")
+                .Append(_recordBook.BestCleanPassChain(_route.routeName)).Append("     RUNS  ").Append(_recordBook.runs.Count);
+            int firstRecent = Mathf.Max(0, _recordBook.runs.Count - 3);
+            for (int i = firstRecent; i < _recordBook.runs.Count; i++)
+            {
+                RunHistoryRecord run = _recordBook.runs[i];
+                summary.Append('\n').Append(run.route).Append("  ·  ").Append(run.distanceMeters).Append(" m  ·  clean chain ")
+                    .Append(run.cleanPassChain);
+            }
+            _recordsLabel.text = summary.ToString();
+        }
+
+        private void ExportRecords()
+        {
+            if (_recordBookCorrupt)
+            {
+                _settingsStateLabel.text = "Restore a valid backup or reset damaged records before exporting.";
+                return;
+            }
+
+            RecordFilePicker.Export(_recordBookStore.ExportJson(_recordBook), _filePickerReceiver);
+        }
+
+        private void ImportRecords()
+        {
+            RecordFilePicker.Import(_filePickerReceiver);
+        }
+
+        private void ResetRecords()
+        {
+            if (!_confirmReset)
+            {
+                _confirmReset = true;
+                _settingsStateLabel.text = "Press RESET again to permanently remove local records.";
+                UpdateSettingsLabels();
+                return;
+            }
+
+            try
+            {
+                _recordBookStore.Reset();
+                _recordBook = new RecordBookData();
+                _recordBookCorrupt = false;
+                _confirmReset = false;
+                _settingsStateLabel.text = "Local records reset.";
+                UpdateRecordsSummary();
+                UpdateSettingsLabels();
+            }
+            catch (IOException exception)
+            {
+                Debug.LogError("Records could not be reset: " + exception.Message);
+                _settingsStateLabel.text = "Records could not be reset. Check device storage.";
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                Debug.LogError("Records could not be reset: " + exception.Message);
+                _settingsStateLabel.text = "Records could not be reset. Check device permissions.";
+            }
+        }
+
+        private void HandleRecordPickerResponse(RecordPickerResponse response)
+        {
+            if (response == null)
+            {
+                _settingsStateLabel.text = "File picker returned an invalid response.";
+                return;
+            }
+
+            if (response.cancelled)
+            {
+                _settingsStateLabel.text = response.message;
+                return;
+            }
+
+            if (!response.success)
+            {
+                _settingsStateLabel.text = "File operation failed: " + response.message;
+                return;
+            }
+
+            if (response.operation == "import")
+            {
+                try
+                {
+                    _recordBookStore.Restore(response.contents);
+                    _recordBook = _recordBookStore.Load();
+                    _recordBookCorrupt = false;
+                    _settingsStateLabel.text = "Records restored and validated.";
+                    UpdateRecordsSummary();
+                    UpdateSettingsLabels();
+                }
+                catch (InvalidDataException exception)
+                {
+                    Debug.LogWarning("Record restore was rejected: " + exception.Message);
+                    _settingsStateLabel.text = "Restore rejected: " + exception.Message;
+                }
+                catch (IOException exception)
+                {
+                    Debug.LogError("Record restore failed: " + exception.Message);
+                    _settingsStateLabel.text = "Restore failed. Check device storage.";
+                }
+                catch (UnauthorizedAccessException exception)
+                {
+                    Debug.LogError("Record restore failed: " + exception.Message);
+                    _settingsStateLabel.text = "Restore failed. Check device permissions.";
+                }
+            }
+            else
+            {
+                _settingsStateLabel.text = response.message;
             }
         }
 
@@ -525,6 +750,9 @@ namespace Weaver.UI
             _buttonImages.Add(image);
             Button button = gameObject.GetComponent<Button>();
             button.targetGraphic = image;
+            Navigation navigation = button.navigation;
+            navigation.mode = Navigation.Mode.Automatic;
+            button.navigation = navigation;
             button.onClick.AddListener(onClick);
             MakeText(gameObject.transform, label, 30, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);

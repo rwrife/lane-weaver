@@ -18,14 +18,9 @@ namespace Weaver.Input
 
         public string LanePrompt
         {
-            get
-            {
-                if (_capturingBinding != 0) return "Press a key to assign the lane control";
-                if (_tiltEnabled) return "Tilt or tap the arrows to change lanes";
-                if (Touchscreen.current != null) return "Swipe or tap the arrows to change lanes";
-                if (Gamepad.current != null) return "D-pad to change lanes";
-                return _leftKey + " / " + _rightKey + " or arrow keys to change lanes";
-            }
+            get => _capturingBinding != 0
+                ? "Press a key to assign the lane control"
+                : InputPromptProvider.LaneChangePrompt(_tiltEnabled, _leftKey, _rightKey);
         }
 
         public Key LeftKey => _leftKey;
