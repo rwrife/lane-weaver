@@ -1,18 +1,14 @@
 # Lane Weaver
 
-**Migration in progress:** The Godot project at `project.godot` is an infrastructure
-shell, not a playable game. The existing Unity scaffold and draft work remain for
-reference until gameplay, accessibility, records, exports, and platform builds
-have been ported and verified. The Unity release workflow is legacy and does not
-export the Godot project. Open it with Godot 4.4.1; the main scene displays the
-migration status. Run the headless smoke test with
-`godot --headless --path . --editor --import` followed by
-`godot --headless --path . --script res://godot/tests/smoke.gd` and
-`godot --headless --path . --script res://godot/tests/core_tests.gd`. The Godot
-core includes seeded traffic, route difficulty, lane motion, collision geometry,
-speed progression, scoring and a run-state simulation with pause and restart;
-it is not connected to gameplay yet. The Unity-specific
-plans below are historical and will be replaced as their Godot ports land.
+**Migration in progress:** Open `project.godot` with Godot 4.4.1 to try the
+preliminary Desert Canyon run. Press Enter to start or restart, arrows to steer,
+and Escape to pause. Tap left/right to steer on touchscreens; touch pause and
+mobile operation are not yet verified. Visual presentation is provisional.
+Records, audio, route selection, accessibility, and platform exports remain
+unported. The Unity scaffold and draft work remain for reference, and its legacy
+release workflow does not export the Godot project. Run headless checks with
+`godot --headless --path . --editor --import` followed by each script under
+`godot/tests`. The Unity-specific plans below are historical.
 
 Offline arcade motorcycle traffic-dodger for players who want short, replayable highway runs on Windows, phones, and tablets. Weave through traffic at rising speeds on original desert, tunnel, and city roads; beat your own distance and clean-pass records.
 

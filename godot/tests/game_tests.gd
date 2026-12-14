@@ -18,7 +18,7 @@ func action(name: String) -> InputEventAction:
 
 
 func _initialize() -> void:
-	var scene := load("res://godot/main.tscn").instantiate()
+	var scene = load("res://godot/main.tscn").instantiate()
 	root.add_child(scene)
 	scene._unhandled_input(action("ui_accept"))
 	check(scene.run.running, "accept starts a run")
