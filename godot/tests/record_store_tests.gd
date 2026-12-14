@@ -32,8 +32,14 @@ func _initialize() -> void:
 	check(store.save_book(book).ok and store.load_book().value.runs[0].score == 400, "replace existing records")
 	check(store.restore(exported.value).ok and store.load_book().value.runs[0].score == 300, "restore valid export")
 	check(not Store.decode("{}").ok, "reject malformed envelope")
+	check(not Store.decode("x".repeat(Store.MAX_BYTES + 1)).ok, "reject oversized input")
+	var wrong_schema := JSON.stringify({"schemaVersion": 2, "runs": []})
+	check(not Store.decode(JSON.stringify({"payload": wrong_schema, "checksum": wrong_schema.sha256_text()})).ok, "reject unsupported schema")
 	book.runs[0].score = -1
 	check(not Store.encode(book).ok, "reject invalid run")
+	var bad_path_store := Store.new("user://missing-record-dir-%d/records.json" % OS.get_process_id())
+	book.runs[0].score = 1
+	check(not bad_path_store.save_book(book).ok, "surface write failure")
 	check(store.reset().ok and store.load_book().value.runs.is_empty(), "reset removes records")
 	if FileAccess.file_exists(path + ".tmp"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ".tmp"))
