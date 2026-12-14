@@ -49,3 +49,4 @@ jobs:
           GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
           "$GODOT" --headless --path . --editor --import
           "$GODOT" --headless --path . --script res://godot/tests/smoke.gd
+          "$GODOT" --headless --path . --script res://godot/tests/core_tests.gd
