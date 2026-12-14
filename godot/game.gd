@@ -1,0 +1,80 @@
+extends Node2D
+
+const RunState = preload("res://godot/core/run_state.gd")
+const RouteRules = preload("res://godot/core/route_rules.gd")
+const WIDTH := 1280.0
+const HEIGHT := 720.0
+const HORIZON := 215.0
+const PLAYER_Y := 640.0
+
+var run := RunState.new()
+var font: Font
+
+
+func _ready() -> void:
+	font = ThemeDB.fallback_font
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	run.tick(delta)
+	queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_accept"):
+		if not run.running or run.game_over:
+			run.start(randi(), RouteRules.Route.DESERT_CANYON)
+		elif run.paused:
+			run.toggle_pause()
+	elif event.is_action_pressed("ui_cancel"):
+		run.toggle_pause()
+	elif event.is_action_pressed("ui_left"):
+		run.shift(-1)
+	elif event.is_action_pressed("ui_right"):
+		run.shift(1)
+	elif event is InputEventScreenTouch and event.pressed:
+		if not run.running or run.game_over:
+			run.start(randi(), RouteRules.Route.DESERT_CANYON)
+		elif not run.paused:
+			run.shift(-1 if event.position.x < WIDTH * 0.5 else 1)
+
+
+func _draw() -> void:
+	draw_rect(Rect2(0, 0, WIDTH, HEIGHT), Color("eabf85"))
+	draw_rect(Rect2(0, HORIZON, WIDTH, HEIGHT - HORIZON), Color("b96f43"))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(520, HORIZON), Vector2(760, HORIZON),
+		Vector2(1160, HEIGHT), Vector2(120, HEIGHT)
+	]), Color("333a42"))
+	for lane in [-1, 1]:
+		draw_line(Vector2(WIDTH * 0.5 + lane * 40, HORIZON),
+			Vector2(WIDTH * 0.5 + lane * 173, HEIGHT), Color("e1d8b8"), 4.0)
+	if run.running:
+		for vehicle in run.vehicles:
+			if not vehicle.active or vehicle.distance < -4.0 or vehicle.distance > 75.0:
+				continue
+			var perspective: float = clampf(1.0 - vehicle.distance / 75.0, 0.0, 1.0)
+			var y := lerpf(HORIZON, PLAYER_Y, perspective)
+			var lane_spacing := lerpf(40.0, 170.0, perspective)
+			var vehicle_size := Vector2(lerpf(12.0, 68.0, perspective), lerpf(12.0, 92.0, perspective))
+			var x: float = WIDTH * 0.5 + (vehicle.lane - 1) * lane_spacing
+			draw_rect(Rect2(Vector2(x - vehicle_size.x * 0.5, y - vehicle_size.y), vehicle_size), Color("c2473b"))
+		var player_x: float = WIDTH * 0.5 + (run.motion.position - 1.0) * 170.0
+		draw_rect(Rect2(player_x - 17.0, PLAYER_Y - 70.0, 34.0, 70.0), Color("6ce0d4"))
+		label("DISTANCE  %d m     SCORE  %d    x%d" % [int(run.distance), run.score.score, run.score.multiplier], 32, 54, 28)
+	if not run.running:
+		label("LANE WEAVER", 470, 310, 48)
+		label("Press Enter or tap to ride", 435, 365, 26)
+	elif run.game_over:
+		label("RUN OVER", 500, 300, 48)
+		label("Press Enter or tap to ride again", 400, 355, 26)
+	elif run.paused:
+		label("PAUSED", 535, 300, 48)
+		label("Press Escape or Enter to resume", 410, 355, 26)
+	else:
+		label("ARROWS: STEER     ESC: PAUSE", 430, 690, 20)
+
+
+func label(text: String, x: float, y: float, size: int) -> void:
+	draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color.WHITE)

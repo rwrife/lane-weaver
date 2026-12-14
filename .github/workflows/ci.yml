@@ -51,3 +51,4 @@ jobs:
           "$GODOT" --headless --path . --script res://godot/tests/smoke.gd
           "$GODOT" --headless --path . --script res://godot/tests/core_tests.gd
           "$GODOT" --headless --path . --script res://godot/tests/run_state_tests.gd
+          "$GODOT" --headless --path . --script res://godot/tests/game_tests.gd

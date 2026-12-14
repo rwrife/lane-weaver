@@ -8,8 +8,8 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var scene := packed.instantiate()
-	if scene.get_node_or_null("Status") == null:
-		push_error("Main scene is missing its migration status")
+	if scene.get_script() == null:
+		push_error("Main scene is missing its game script")
 		scene.free()
 		quit(1)
 		return
