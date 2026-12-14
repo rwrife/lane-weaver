@@ -1,0 +1,60 @@
+name: Godot Windows export
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-debug:
+    name: Export Windows debug build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Download verified Godot and export templates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable'
+          $editor = Join-Path $env:RUNNER_TEMP 'godot.zip'
+          $templates = Join-Path $env:RUNNER_TEMP 'templates.tpz'
+          curl.exe --fail --location --retry 3 "$base/Godot_v4.4.1-stable_win64.exe.zip" --output $editor
+          if ($LASTEXITCODE -ne 0) { throw 'Editor download failed' }
+          curl.exe --fail --location --retry 3 "$base/Godot_v4.4.1-stable_export_templates.tpz" --output $templates
+          if ($LASTEXITCODE -ne 0) { throw 'Template download failed' }
+          if ((Get-FileHash $editor -Algorithm SHA512).Hash -ne '266978b803f7532edc69bdd5d8c4fdced0ea97aef1224a8879616398a2559e135520e186add06b532aa92bdfeecf6ac024634024de4b3abd69f6c34e6d6d0563') { throw 'Editor checksum mismatch' }
+          if ((Get-FileHash $templates -Algorithm SHA512).Hash -ne '8f461c7d6e91a0fbabfc95b1e4ca70ff1732c6f2920956a16b086ec2a85b5f7e238baf4dbce60dcc5630fae3bcb9a1fa2ae2027b92cb495c02d082705715e441') { throw 'Template checksum mismatch' }
+          Expand-Archive $editor -DestinationPath (Join-Path $env:RUNNER_TEMP 'godot')
+          $extract = Join-Path $env:RUNNER_TEMP 'export-templates'
+          New-Item -ItemType Directory -Path $extract | Out-Null
+          tar.exe -xf $templates -C $extract templates/windows_debug_x86_64.exe templates/version.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Template extraction failed' }
+          $target = Join-Path $env:APPDATA 'Godot/export_templates/4.4.1.stable'
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Copy-Item (Join-Path $extract 'templates/windows_debug_x86_64.exe') $target
+          Copy-Item (Join-Path $extract 'templates/version.txt') $target
+
+      - name: Import and export project
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $godot = Join-Path $env:RUNNER_TEMP 'godot/Godot_v4.4.1-stable_win64_console.exe'
+          $build = Join-Path $env:RUNNER_TEMP 'godot-build'
+          New-Item -ItemType Directory -Path $build | Out-Null
+          & $godot --headless --path . --editor --import
+          if ($LASTEXITCODE -ne 0) { throw 'Godot import failed' }
+          & $godot --headless --path . --export-debug 'Windows Desktop' (Join-Path $build 'LaneWeaver.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'Godot export failed' }
+          $exe = Join-Path $build 'LaneWeaver.exe'
+          if (!(Test-Path $exe) -or (Get-Item $exe).Length -lt 1000000) { throw 'Windows executable missing or unexpectedly small' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-windows-debug
+          path: ${{ runner.temp }}/godot-build/LaneWeaver.exe
+          if-no-files-found: error
