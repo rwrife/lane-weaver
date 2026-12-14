@@ -32,18 +32,19 @@ jobs:
           Expand-Archive $editor -DestinationPath (Join-Path $env:RUNNER_TEMP 'godot')
           $extract = Join-Path $env:RUNNER_TEMP 'export-templates'
           New-Item -ItemType Directory -Path $extract | Out-Null
-          tar.exe -xf $templates -C $extract templates/windows_debug_x86_64.exe templates/version.txt
+          tar.exe -xf $templates -C $extract templates/windows_debug_x86_64.exe templates/windows_release_x86_64.exe templates/version.txt
           if ($LASTEXITCODE -ne 0) { throw 'Template extraction failed' }
-          $target = Join-Path $env:APPDATA 'Godot/export_templates/4.4.1.stable'
+          $target = Join-Path $env:APPDATA 'Godot\export_templates\4.4.1.stable'
           New-Item -ItemType Directory -Force -Path $target | Out-Null
-          Copy-Item (Join-Path $extract 'templates/windows_debug_x86_64.exe') $target
-          Copy-Item (Join-Path $extract 'templates/version.txt') $target
+          Copy-Item (Join-Path $extract 'templates\windows_debug_x86_64.exe') $target
+          Copy-Item (Join-Path $extract 'templates\windows_release_x86_64.exe') $target
+          Copy-Item (Join-Path $extract 'templates\version.txt') $target
 
       - name: Import and export project
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $godot = Join-Path $env:RUNNER_TEMP 'godot/Godot_v4.4.1-stable_win64_console.exe'
+          $godot = Join-Path $env:RUNNER_TEMP 'godot\Godot_v4.4.1-stable_win64_console.exe'
           $build = Join-Path $env:RUNNER_TEMP 'godot-build'
           New-Item -ItemType Directory -Path $build | Out-Null
           & $godot --headless --path . --editor --import
@@ -52,9 +53,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Godot export failed' }
           $exe = Join-Path $build 'LaneWeaver.exe'
           if (!(Test-Path $exe) -or (Get-Item $exe).Length -lt 1000000) { throw 'Windows executable missing or unexpectedly small' }
+          $process = Start-Process -FilePath $exe -ArgumentList '--headless', '--quit-after', '3' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Windows executable smoke test failed: $($process.ExitCode)" }
 
       - uses: actions/upload-artifact@v4
         with:
           name: godot-windows-debug
-          path: ${{ runner.temp }}/godot-build/LaneWeaver.exe
+          path: ${{ runner.temp }}\godot-build\LaneWeaver.exe
           if-no-files-found: error
