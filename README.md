@@ -10,7 +10,8 @@ migration status. Run the headless smoke test with
 `godot --headless --path . --script res://godot/tests/smoke.gd` and
 `godot --headless --path . --script res://godot/tests/core_tests.gd`. The Godot
 core includes seeded traffic, route difficulty, lane motion, collision geometry,
-speed progression, and score rules; it is not connected to gameplay yet. The Unity-specific
+speed progression, scoring and a run-state simulation with pause and restart;
+it is not connected to gameplay yet. The Unity-specific
 plans below are historical and will be replaced as their Godot ports land.
 
 Offline arcade motorcycle traffic-dodger for players who want short, replayable highway runs on Windows, phones, and tablets. Weave through traffic at rising speeds on original desert, tunnel, and city roads; beat your own distance and clean-pass records.
