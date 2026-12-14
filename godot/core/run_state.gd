@@ -6,6 +6,7 @@ const Traffic = preload("res://godot/core/traffic_scheduler.gd")
 const LANE_WIDTH := 3.2
 const SPAWN_DISTANCE := 75.0
 const VEHICLE_COUNT := 18
+const LANE_SPEED := 3.0
 
 class Vehicle:
 	var active := false
@@ -71,7 +72,8 @@ func tick(delta: float) -> void:
 	elapsed += delta
 	var travel := Rules.speed(elapsed, 18.0, 0.35, 42.0) * delta
 	distance += travel
-	motion.tick(delta, 3.0)
+	var previous_lane_position: float = motion.position
+	motion.tick(delta, LANE_SPEED)
 	var player_x := (motion.position - 1.0) * LANE_WIDTH
 	for vehicle in vehicles:
 		if not vehicle.active:
@@ -79,14 +81,29 @@ func tick(delta: float) -> void:
 		var previous := vehicle.distance
 		vehicle.distance -= travel
 		var vehicle_x := (vehicle.lane - 1.0) * LANE_WIDTH
-		# Sweeping the vehicle along the frame prevents tunneling on a long frame.
-		var sweep := Rect2(vehicle_x - 0.85, vehicle.distance - 1.7, 1.7, travel + 3.4)
-		if Rules.overlaps(Rect2(player_x - 0.6, -1.3, 1.2, 2.6), sweep):
+		# Check lateral movement only while the vehicle overlaps the player longitudinally.
+		var enter := 0.0
+		var leave := delta
+		if travel > 0.0:
+			enter = maxf(0.0, (previous - 3.0) / travel * delta)
+			leave = minf(delta, (previous + 3.0) / travel * delta)
+		elif absf(previous) >= 3.0:
+			leave = -1.0
+		var enter_x := (move_toward(previous_lane_position, float(motion.target_lane), LANE_SPEED * enter) - 1.0) * LANE_WIDTH
+		var leave_x := (move_toward(previous_lane_position, float(motion.target_lane), LANE_SPEED * maxf(0.0, leave)) - 1.0) * LANE_WIDTH
+		if enter < leave and minf(enter_x, leave_x) < vehicle_x + 1.45 and maxf(enter_x, leave_x) > vehicle_x - 1.45:
 			score.collision()
 			game_over = true
 			return
-		if previous > 1.7 and vehicle.distance <= 1.7 and absf(player_x - vehicle_x) < LANE_WIDTH * 1.2:
-			score.clean_pass(100)
+		if delta == 0.0 and absf(previous) < 3.0 and absf(player_x - vehicle_x) < 1.45:
+			score.collision()
+			game_over = true
+			return
+		if previous > 1.7 and vehicle.distance <= 1.7:
+			var pass_time := (previous - 1.7) / travel * delta
+			var pass_x := (move_toward(previous_lane_position, float(motion.target_lane), LANE_SPEED * pass_time) - 1.0) * LANE_WIDTH
+			if absf(pass_x - vehicle_x) < LANE_WIDTH * 1.2:
+				score.clean_pass(100)
 		if vehicle.distance < -8.0:
 			vehicle.active = false
 	spawn_timer -= delta
