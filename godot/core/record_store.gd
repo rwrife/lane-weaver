@@ -1,5 +1,6 @@
 extends RefCounted
 
+const AtomicFile = preload("res://godot/core/atomic_file.gd")
 const MAX_BYTES := 1024 * 1024
 const MAX_RUNS := 1000
 const MAX_INTEGER := 9007199254740991
@@ -84,20 +85,7 @@ func save_book(book: Dictionary) -> Dictionary:
 	var encoded := encode(book)
 	if not encoded.ok:
 		return encoded
-	var temporary := path + ".tmp"
-	var file := FileAccess.open(temporary, FileAccess.WRITE)
-	if file == null:
-		return _error("Cannot open temporary records: " + error_string(FileAccess.get_open_error()))
-	file.store_string(encoded.value)
-	file.flush()
-	var write_error := file.get_error()
-	file.close()
-	if write_error != OK:
-		return _error("Cannot write records: " + error_string(write_error))
-	var move_error := DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary), ProjectSettings.globalize_path(path))
-	if move_error != OK:
-		return _error("Cannot replace records: " + error_string(move_error))
-	return {"ok": true}
+	return AtomicFile.write(path, encoded.value)
 
 
 func restore(text: String) -> Dictionary:

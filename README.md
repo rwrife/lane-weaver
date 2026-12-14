@@ -14,6 +14,7 @@ speed progression, scoring and a run-state simulation with pause and restart;
 it is not connected to gameplay yet. A checksummed local record-store backend
 is present but not yet connected to the scene or native file pickers. Its
 timestamps are Unix seconds and Unity draft saves are not automatically imported.
+Local settings storage also exists, but settings are not yet exposed or applied.
 The Unity-specific
 plans below are historical and will be replaced as their Godot ports land.
 
