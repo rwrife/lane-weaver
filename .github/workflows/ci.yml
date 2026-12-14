@@ -28,47 +28,24 @@ jobs:
             mcr.microsoft.com/dotnet/sdk:8.0 \
             bash -c "cp -r /src/. /build && dotnet test tests/Weaver.Core.Tests.csproj --verbosity normal"
 
-  unity-editmode-windows:
-    name: Unity EditMode Tests (Windows)
-    runs-on: windows-latest
+  godot-smoke:
+    name: Godot project smoke test
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           lfs: true
 
-      - name: Check Unity license credentials
-        id: license-check
-        shell: bash
-        env:
-          HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
-          HAS_EMAIL: ${{ secrets.UNITY_EMAIL != '' }}
-          HAS_PASSWORD: ${{ secrets.UNITY_PASSWORD != '' }}
+      - name: Install Godot 4.4.1
         run: |
-          echo "Checking secret availability by name..."
-          missing=()
-          [ "$HAS_LICENSE" = "true" ] || missing+=(UNITY_LICENSE)
-          [ "$HAS_EMAIL" = "true" ] || missing+=(UNITY_EMAIL)
-          [ "$HAS_PASSWORD" = "true" ] || missing+=(UNITY_PASSWORD)
+          curl --fail --location --retry 3 -o godot.zip \
+            https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  godot.zip" | sha256sum --check
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
 
-          if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error title=Unity Credentials Missing::The following repo secrets are missing: ${missing[*]}"
-            echo "BLOCKED: Unity EditMode and player builds cannot run unattended without Unity license secrets."
-            echo "Expected secret names: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD."
-            echo "Run was NOT faked green. Failing the step honestly."
-            exit 1
-          fi
-          echo "All Unity credentials present."
-
-      - name: Run Unity EditMode Tests
-        if: steps.license-check.outcome == 'success'
-        uses: game-ci/unity-test-runner@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          projectPath: .
-          unityVersion: 6000.3.0f1
-          testMode: EditMode
-          artifactsPath: artifacts
+      - name: Import project and run smoke test
+        run: |
+          GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          "$GODOT" --headless --path . --editor --import
+          "$GODOT" --headless --path . --script res://godot/tests/smoke.gd

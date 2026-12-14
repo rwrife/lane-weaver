@@ -3,9 +3,12 @@
 **Migration in progress:** The Godot project at `project.godot` is an infrastructure
 shell, not a playable game. The existing Unity scaffold and draft work remain for
 reference until gameplay, accessibility, records, exports, and platform builds
-have been ported and verified. Open it with Godot 4.4.1; the main scene displays
-the migration status. Run the headless smoke test with
-`godot --headless --path . --script res://godot/tests/smoke.gd`.
+have been ported and verified. The Unity release workflow is legacy and does not
+export the Godot project. Open it with Godot 4.4.1; the main scene displays the
+migration status. Run the headless smoke test with
+`godot --headless --path . --editor --import` followed by
+`godot --headless --path . --script res://godot/tests/smoke.gd`. The Unity-specific
+plans below are historical and will be replaced as their Godot ports land.
 
 Offline arcade motorcycle traffic-dodger for players who want short, replayable highway runs on Windows, phones, and tablets. Weave through traffic at rising speeds on original desert, tunnel, and city roads; beat your own distance and clean-pass records.
 

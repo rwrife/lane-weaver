@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Structure validator for the Lane Weaver Unity skeleton (issue #1).
+"""Structure validator for the Godot migration and retained Unity scaffold.
 
-Runs on Linux (Docker) in CI. Static file checks only — no Unity editor,
-so it never claims a project opens or a player builds. Exit 0 = structure OK.
+Runs on Linux (Docker) in CI. Static file checks only; it does not verify
+that either project opens or a player builds. Exit 0 = structure OK.
 """
 
 from __future__ import annotations
@@ -138,11 +138,11 @@ def main() -> int:
     ci = ROOT / ".github" / "workflows" / "ci.yml"
     if ci.is_file():
         text = ci.read_text()
-        if "windows-latest" not in text:
-            err("ci.yml has no windows-latest job")
-        for secret in ("UNITY_LICENSE", "UNITY_EMAIL", "UNITY_PASSWORD"):
-            if secret not in text:
-                err(f"ci.yml does not reference secret name {secret}")
+        if "godot/tests/smoke.gd" not in text:
+            err("ci.yml does not run the Godot smoke test")
+    check_exists("project.godot")
+    check_exists("godot/main.tscn")
+    check_exists("godot/tests/smoke.gd")
 
     if ERRORS:
         print("STRUCTURE VALIDATION FAILED:")
@@ -150,7 +150,7 @@ def main() -> int:
             print(f"  - {e}")
         return 1
 
-    print(f"Structure OK: Unity {version_line}, {len(found)} assemblies, bundle {bundle}")
+    print(f"Structure OK: Godot foundation and legacy Unity {version_line}, {len(found)} assemblies, bundle {bundle}")
     return 0
 
 

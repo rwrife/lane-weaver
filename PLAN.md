@@ -1,5 +1,10 @@
 # Lane Weaver — PLAN
 
+**Migration in progress:** Godot 4.4.1 is the new engine target. The Unity
+architecture and milestones below describe the legacy project and outstanding
+feature requirements, not completed Godot functionality. Gameplay, records,
+accessibility, platform export, and release automation still need Godot ports.
+
 ## Scope and architecture
 
 A Unity 6.3 LTS (6000.3.x, C#) arcade motorcycle traffic-dodger. Windows (StandaloneWindows64) is the primary CI/release target; Android and iOS (phones AND tablets, iPad/Android-tablet support enabled) must keep compiling. Same codebase, adaptive to phone, tablet, desktop window sizes.
