@@ -17,6 +17,10 @@ timestamps are Unix seconds and Unity draft saves are not automatically imported
 The Unity-specific
 plans below are historical and will be replaced as their Godot ports land.
 
+The Godot Windows debug export gate produces a CI artifact, not a release.
+Its executable currently uses the default icon; platform icon wiring and Godot
+release automation remain outstanding.
+
 Offline arcade motorcycle traffic-dodger for players who want short, replayable highway runs on Windows, phones, and tablets. Weave through traffic at rising speeds on original desert, tunnel, and city roads; beat your own distance and clean-pass records.
 
 ## Why / who
