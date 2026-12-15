@@ -22,6 +22,9 @@ func _init() -> void:
 
 
 func configure(route: int, new_music_volume: float, new_sfx_volume: float, mute_all: bool) -> bool:
+	if not is_inside_tree():
+		push_error("Route audio must be in the scene tree before configuration")
+		return false
 	var definition := Routes.for_route(route)
 	if definition.is_empty():
 		return false

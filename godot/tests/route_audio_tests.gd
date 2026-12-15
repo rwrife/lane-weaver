@@ -34,6 +34,9 @@ func _run_tests() -> void:
 	check(is_equal_approx(player.music.volume_linear, 0.6) and player.engine.volume_linear > 0.0, "music and engine volumes")
 	check(is_equal_approx(player.engine.pitch_scale, 1.65), "engine speed controls pitch")
 	player.play_lane_change()
+	# Allow the audio mixer to process playback and release it before shutdown.
+	await create_timer(0.25).timeout
+	check(player.music.playing and player.engine.playing, "loop playback starts")
 	player.set_volumes(0.6, 0.5, true)
 	check(player.music.volume_linear == 0.0 and player.engine.volume_linear == 0.0 and player.effects.volume_linear == 0.0, "mute all")
 	player.set_volumes(0.6, 0.5, false)
@@ -43,8 +46,10 @@ func _run_tests() -> void:
 	player.music.stop()
 	player.engine.stop()
 	player.effects.stop()
+	check(not player.music.playing and not player.engine.playing, "loop playback stops")
+	await create_timer(0.25).timeout
 	player.free()
-	await create_timer(0.1).timeout
+	await process_frame
 	if failures == 0:
 		print("Godot route audio tests passed")
 	quit(1 if failures else 0)
