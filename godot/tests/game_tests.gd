@@ -27,6 +27,8 @@ func _initialize() -> void:
 	var scene = load("res://godot/main.tscn").instantiate()
 	scene.records = RecordStore.new(path)
 	root.add_child(scene)
+	scene._refresh_records()
+	check(scene.record_summary == "NO RECORDS YET", "empty history is shown")
 	scene._unhandled_input(action("ui_accept"))
 	check(scene.run.running, "accept starts a run")
 	scene._unhandled_input(action("ui_left"))
@@ -51,6 +53,9 @@ func _initialize() -> void:
 		var saved: Dictionary = book.value.runs[0]
 		check(saved.route == "Desert Canyon" and saved.distanceMeters == 123 and saved.score == 100 \
 			and saved.cleanPassChain == 1, "saved run retains best chain after collision")
+	check(scene.record_summary.contains("123 m") and scene.record_summary.contains("CLEAN CHAIN 1") \
+		and scene.record_summary.contains("SCORE 100") and scene.record_summary.contains("RUNS 1"), \
+		"saved run updates visible personal bests")
 	scene._process(0.0)
 	check(scene.records.load_book().value.runs.size() == 1, "completed run is saved only once")
 	scene._unhandled_input(action("ui_accept"))
@@ -78,6 +83,9 @@ func _initialize() -> void:
 	scene._process(0.0)
 	check(not scene.record_error.is_empty() and FileAccess.get_file_as_string(path) == "invalid records", \
 		"invalid history is preserved and reported")
+	scene._refresh_records()
+	check(scene.record_summary == "RECORDS UNAVAILABLE" and scene.record_error.contains("unavailable"), \
+		"damaged history is not presented as empty")
 	var bad_store := RecordStore.new("user://missing-game-record-dir-%d/records.json" % OS.get_process_id())
 	scene.records = bad_store
 	scene._unhandled_input(action("ui_accept"))
