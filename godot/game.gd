@@ -62,6 +62,7 @@ func _draw() -> void:
 			draw_rect(Rect2(Vector2(x - vehicle_size.x * 0.5, y - vehicle_size.y), vehicle_size), Color("c2473b"))
 		var player_x: float = WIDTH * 0.5 + (run.motion.position - 1.0) * 170.0
 		draw_rect(Rect2(player_x - 17.0, PLAYER_Y - 70.0, 34.0, 70.0), Color("6ce0d4"))
+		draw_rect(Rect2(18, 18, 610, 50), Color("242b33"))
 		label("DISTANCE  %d m     SCORE  %d    x%d" % [int(run.distance), run.score.score, run.score.multiplier], 32, 54, 28)
 	if not run.running:
 		label("LANE WEAVER", 470, 310, 48)
