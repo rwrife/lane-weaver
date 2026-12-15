@@ -4,11 +4,18 @@
 preliminary Desert Canyon run. Press Enter to start or restart, arrows to steer,
 and Escape to pause. Tap left/right to steer on touchscreens; touch pause and
 mobile operation are not yet verified. Visual presentation is provisional.
-Records, audio, route selection, accessibility, and platform exports remain
-unported. The Unity scaffold and draft work remain for reference, and its legacy
+The checksummed local record store, settings storage, route palettes and
+procedural audio are not yet connected to the scene. Record timestamps are Unix
+seconds; Unity draft saves are not automatically imported. Route selection,
+accessibility and mobile exports remain unported. The Unity scaffold and draft
+work remain for reference, and its legacy
 release workflow does not export the Godot project. Run headless checks with
 `godot --headless --path . --editor --import` followed by each script under
 `godot/tests`. The Unity-specific plans below are historical.
+
+The Godot Windows debug export gate produces a CI artifact, not a release.
+Its executable currently uses the default icon; platform icon wiring and Godot
+release automation remain outstanding.
 
 Offline arcade motorcycle traffic-dodger for players who want short, replayable highway runs on Windows, phones, and tablets. Weave through traffic at rising speeds on original desert, tunnel, and city roads; beat your own distance and clean-pass records.
 
