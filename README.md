@@ -15,6 +15,8 @@ it is not connected to gameplay yet. A checksummed local record-store backend
 is present but not yet connected to the scene or native file pickers. Its
 timestamps are Unix seconds and Unity draft saves are not automatically imported.
 Local settings storage also exists, but settings are not yet exposed or applied.
+Route palettes and a procedural audio service are available as backend components;
+they are not yet connected to the scene or tested for audible gameplay usability.
 The Unity-specific
 plans below are historical and will be replaced as their Godot ports land.
 
