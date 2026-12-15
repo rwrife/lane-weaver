@@ -4,9 +4,10 @@
 preliminary Desert Canyon run. Press Enter to start or restart, arrows to steer,
 and Escape to pause. Tap left/right to steer on touchscreens; touch pause and
 mobile operation are not yet verified. Visual presentation is provisional.
-The checksummed local record store, settings storage, route palettes and
-procedural audio are not yet connected to the scene. Record timestamps are Unix
-seconds; Unity draft saves are not automatically imported. Route selection,
+Completed runs are saved locally, but record browsing and import/export UI are
+not yet available. Record timestamps are Unix seconds; Unity draft saves are
+not automatically imported. Settings storage, route palettes and procedural
+audio are not yet connected to the scene. Route selection,
 accessibility and mobile exports remain unported. The Unity scaffold and draft
 work remain for reference, and its legacy
 release workflow does not export the Godot project. Run headless checks with

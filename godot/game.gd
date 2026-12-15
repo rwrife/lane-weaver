@@ -2,12 +2,15 @@ extends Node2D
 
 const RunState = preload("res://godot/core/run_state.gd")
 const RouteRules = preload("res://godot/core/route_rules.gd")
+const RecordStore = preload("res://godot/core/record_store.gd")
 const WIDTH := 1280.0
 const HEIGHT := 720.0
 const HORIZON := 215.0
 const PLAYER_Y := 640.0
 
 var run := RunState.new()
+var records := RecordStore.new()
+var record_error := ""
 var font: Font
 
 
@@ -17,8 +20,39 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var was_game_over: bool = run.game_over
 	run.tick(delta)
+	if not was_game_over and run.game_over:
+		_save_run()
 	queue_redraw()
+
+
+func _save_run() -> void:
+	var loaded: Dictionary = records.load_book()
+	if not loaded.ok:
+		_record_failed(loaded.error)
+		return
+	var book: Dictionary = loaded.value
+	if book.runs.size() >= RecordStore.MAX_RUNS:
+		_record_failed("Record history is full.")
+		return
+	book.runs.append({
+		"route": "Desert Canyon",
+		"distanceMeters": int(run.distance),
+		"cleanPassChain": run.score.best_clean_pass_chain,
+		"score": run.score.score,
+		"completedUnixSeconds": int(Time.get_unix_time_from_system()),
+	})
+	var saved: Dictionary = records.save_book(book)
+	if not saved.ok:
+		_record_failed(saved.error)
+	else:
+		record_error = ""
+
+
+func _record_failed(message: String) -> void:
+	record_error = "Records not saved: " + message
+	push_warning(record_error)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -75,6 +109,9 @@ func _draw() -> void:
 		label("Press Escape or Enter to resume", 410, 355, 26)
 	else:
 		label("ARROWS: STEER     ESC: PAUSE", 430, 690, 20)
+	if not record_error.is_empty():
+		draw_rect(Rect2(18, 75, 1244, 40), Color("242b33"))
+		label(record_error, 32, 103, 18)
 
 
 func label(text: String, x: float, y: float, size: int) -> void:
