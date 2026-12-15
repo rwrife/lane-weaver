@@ -1,24 +1,17 @@
 # Lane Weaver
 
-**Migration in progress:** The Godot project at `project.godot` is an infrastructure
-shell, not a playable game. The existing Unity scaffold and draft work remain for
-reference until gameplay, accessibility, records, exports, and platform builds
-have been ported and verified. The Unity release workflow is legacy and does not
-export the Godot project. Open it with Godot 4.4.1; the main scene displays the
-migration status. Run the headless smoke test with
-`godot --headless --path . --editor --import` followed by
-`godot --headless --path . --script res://godot/tests/smoke.gd` and
-`godot --headless --path . --script res://godot/tests/core_tests.gd`. The Godot
-core includes seeded traffic, route difficulty, lane motion, collision geometry,
-speed progression, scoring and a run-state simulation with pause and restart;
-it is not connected to gameplay yet. A checksummed local record-store backend
-is present but not yet connected to the scene or native file pickers. Its
-timestamps are Unix seconds and Unity draft saves are not automatically imported.
-Local settings storage also exists, but settings are not yet exposed or applied.
-Route palettes and a procedural audio service are available as backend components;
-they are not yet connected to the scene or tested for audible gameplay usability.
-The Unity-specific
-plans below are historical and will be replaced as their Godot ports land.
+**Migration in progress:** Open `project.godot` with Godot 4.4.1 to try the
+preliminary Desert Canyon run. Press Enter to start or restart, arrows to steer,
+and Escape to pause. Tap left/right to steer on touchscreens; touch pause and
+mobile operation are not yet verified. Visual presentation is provisional.
+The checksummed local record store, settings storage, route palettes and
+procedural audio are not yet connected to the scene. Record timestamps are Unix
+seconds; Unity draft saves are not automatically imported. Route selection,
+accessibility and mobile exports remain unported. The Unity scaffold and draft
+work remain for reference, and its legacy
+release workflow does not export the Godot project. Run headless checks with
+`godot --headless --path . --editor --import` followed by each script under
+`godot/tests`. The Unity-specific plans below are historical.
 
 The Godot Windows debug export gate produces a CI artifact, not a release.
 Its executable currently uses the default icon; platform icon wiring and Godot
