@@ -17,12 +17,21 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var store := Store.new(path)
+	var empty: Dictionary = store.summarize("Desert Canyon")
+	check(empty.ok and empty.value.runCount == 0 and empty.value.bestDistanceMeters == 0, "empty route summary")
+	check(not store.summarize(" ").ok, "reject empty summary route")
 	var book := {"schemaVersion": 1, "runs": [
-		{"route": "Desert Canyon", "distanceMeters": 123, "cleanPassChain": 2, "score": 300, "completedUnixSeconds": 42}
+		{"route": "Desert Canyon", "distanceMeters": 123, "cleanPassChain": 2, "score": 300, "completedUnixSeconds": 42},
+		{"route": "Neon Tunnel", "distanceMeters": 999, "cleanPassChain": 9, "score": 900, "completedUnixSeconds": 43},
+		{"route": "Desert Canyon", "distanceMeters": 100, "cleanPassChain": 5, "score": 400, "completedUnixSeconds": 44},
 	]}
 	check(store.load_book().value.runs.is_empty(), "missing records start empty")
 	check(store.save_book(book).ok, "save records")
 	check(store.load_book().value.runs[0].score == 300, "load records")
+	var summary: Dictionary = store.summarize("Desert Canyon")
+	check(summary.ok and summary.value.runCount == 2 and summary.value.bestDistanceMeters == 123 \
+		and summary.value.bestCleanPassChain == 5 and summary.value.bestScore == 400, "route summary uses independent bests")
+	check(store.summarize("Coastal Metropolis").value.runCount == 0, "summary excludes other routes")
 	var exported: Dictionary = Store.encode(book)
 	check(exported.ok and Store.decode(exported.value).ok, "export round trip")
 	var tampered: String = exported.value.replace("300", "900")
@@ -37,6 +46,10 @@ func _initialize() -> void:
 	check(not Store.decode(JSON.stringify({"payload": wrong_schema, "checksum": wrong_schema.sha256_text()})).ok, "reject unsupported schema")
 	book.runs[0].score = -1
 	check(not Store.encode(book).ok, "reject invalid run")
+	var corrupt := FileAccess.open(path, FileAccess.WRITE)
+	corrupt.store_string("invalid records")
+	corrupt.close()
+	check(not store.summarize("Desert Canyon").ok, "summary surfaces invalid record data")
 	var bad_path_store := Store.new("user://missing-record-dir-%d/records.json" % OS.get_process_id())
 	book.runs[0].score = 1
 	check(not bad_path_store.save_book(book).ok, "surface write failure")

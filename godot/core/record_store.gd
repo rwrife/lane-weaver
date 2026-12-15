@@ -88,6 +88,23 @@ func save_book(book: Dictionary) -> Dictionary:
 	return AtomicFile.write(path, encoded.value)
 
 
+func summarize(route: String) -> Dictionary:
+	if route.strip_edges().is_empty() or route.length() > 64:
+		return _error("Invalid route.")
+	var loaded := load_book()
+	if not loaded.ok:
+		return loaded
+	var summary := {"runCount": 0, "bestDistanceMeters": 0, "bestCleanPassChain": 0, "bestScore": 0}
+	for run in loaded.value.runs:
+		if run.route != route:
+			continue
+		summary.runCount += 1
+		summary.bestDistanceMeters = maxi(summary.bestDistanceMeters, int(run.distanceMeters))
+		summary.bestCleanPassChain = maxi(summary.bestCleanPassChain, int(run.cleanPassChain))
+		summary.bestScore = maxi(summary.bestScore, int(run.score))
+	return {"ok": true, "value": summary}
+
+
 func restore(text: String) -> Dictionary:
 	var decoded := decode(text)
 	return save_book(decoded.value) if decoded.ok else decoded
