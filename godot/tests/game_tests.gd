@@ -57,6 +57,19 @@ func _initialize() -> void:
 	scene.run.spawn_vehicle(1, 0.0)
 	scene._process(0.0)
 	check(scene.records.load_book().value.runs.size() == 2, "subsequent run is saved")
+	var full_book := {"schemaVersion": 1, "runs": []}
+	for i in range(RecordStore.MAX_RUNS):
+		full_book.runs.append({
+			"route": "Desert Canyon", "distanceMeters": i, "cleanPassChain": 0,
+			"score": 0, "completedUnixSeconds": 1,
+		})
+	check(scene.records.save_book(full_book).ok, "save full history")
+	var full_text := FileAccess.get_file_as_string(path)
+	scene._unhandled_input(action("ui_accept"))
+	scene.run.spawn_vehicle(1, 0.0)
+	scene._process(0.0)
+	check(scene.record_error.contains("full") and FileAccess.get_file_as_string(path) == full_text, \
+		"full history is preserved and reported")
 	var corrupt := FileAccess.open(path, FileAccess.WRITE)
 	corrupt.store_string("invalid records")
 	corrupt.close()
