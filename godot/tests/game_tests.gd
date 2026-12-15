@@ -1,6 +1,7 @@
 extends SceneTree
 
 const RouteRules = preload("res://godot/core/route_rules.gd")
+const RecordStore = preload("res://godot/core/record_store.gd")
 var failures := 0
 
 
@@ -18,7 +19,13 @@ func action(name: String) -> InputEventAction:
 
 
 func _initialize() -> void:
+	var path := "user://game-record-test-%d.json" % OS.get_process_id()
+	if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".tmp"):
+		push_error("Game record test path already exists")
+		quit(1)
+		return
 	var scene = load("res://godot/main.tscn").instantiate()
+	scene.records = RecordStore.new(path)
 	root.add_child(scene)
 	scene._unhandled_input(action("ui_accept"))
 	check(scene.run.running, "accept starts a run")
@@ -34,7 +41,51 @@ func _initialize() -> void:
 	check(scene.run.game_over, "collision ends run")
 	scene._unhandled_input(action("ui_accept"))
 	check(scene.run.running and not scene.run.game_over and scene.run.distance == 0.0, "accept restarts")
+	scene.run.distance = 123.8
+	scene.run.score.clean_pass(100)
+	scene.run.spawn_vehicle(1, 0.0)
+	scene._process(0.0)
+	var book: Dictionary = scene.records.load_book()
+	check(book.ok and book.value.runs.size() == 1, "completed run is persisted")
+	if book.ok and book.value.runs.size() == 1:
+		var saved: Dictionary = book.value.runs[0]
+		check(saved.route == "Desert Canyon" and saved.distanceMeters == 123 and saved.score == 100 \
+			and saved.cleanPassChain == 1, "saved run retains best chain after collision")
+	scene._process(0.0)
+	check(scene.records.load_book().value.runs.size() == 1, "completed run is saved only once")
+	scene._unhandled_input(action("ui_accept"))
+	scene.run.spawn_vehicle(1, 0.0)
+	scene._process(0.0)
+	check(scene.records.load_book().value.runs.size() == 2, "subsequent run is saved")
+	var full_book := {"schemaVersion": 1, "runs": []}
+	for i in range(RecordStore.MAX_RUNS):
+		full_book.runs.append({
+			"route": "Desert Canyon", "distanceMeters": i, "cleanPassChain": 0,
+			"score": 0, "completedUnixSeconds": 1,
+		})
+	check(scene.records.save_book(full_book).ok, "save full history")
+	var full_text := FileAccess.get_file_as_string(path)
+	scene._unhandled_input(action("ui_accept"))
+	scene.run.spawn_vehicle(1, 0.0)
+	scene._process(0.0)
+	check(scene.record_error.contains("full") and FileAccess.get_file_as_string(path) == full_text, \
+		"full history is preserved and reported")
+	var corrupt := FileAccess.open(path, FileAccess.WRITE)
+	corrupt.store_string("invalid records")
+	corrupt.close()
+	scene._unhandled_input(action("ui_accept"))
+	scene.run.spawn_vehicle(1, 0.0)
+	scene._process(0.0)
+	check(not scene.record_error.is_empty() and FileAccess.get_file_as_string(path) == "invalid records", \
+		"invalid history is preserved and reported")
+	var bad_store := RecordStore.new("user://missing-game-record-dir-%d/records.json" % OS.get_process_id())
+	scene.records = bad_store
+	scene._unhandled_input(action("ui_accept"))
+	scene.run.spawn_vehicle(1, 0.0)
+	scene._process(0.0)
+	check(not scene.record_error.is_empty(), "write failure is visible")
 	scene.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	if failures == 0:
 		print("Godot game scene tests passed")
 	quit(1 if failures else 0)
