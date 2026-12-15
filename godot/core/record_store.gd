@@ -67,10 +67,8 @@ static func decode(text: String) -> Dictionary:
 	return {"ok": true, "value": parser.data}
 
 
-func load_book() -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {"ok": true, "value": {"schemaVersion": 1, "runs": []}}
-	var file := FileAccess.open(path, FileAccess.READ)
+static func _read_book(file_path: String) -> Dictionary:
+	var file := FileAccess.open(file_path, FileAccess.READ)
 	if file == null:
 		return _error("Cannot open records: " + error_string(FileAccess.get_open_error()))
 	if file.get_length() > MAX_BYTES:
@@ -79,6 +77,12 @@ func load_book() -> Dictionary:
 	if file.get_error() != OK:
 		return _error("Cannot read records: " + error_string(file.get_error()))
 	return decode(data.get_string_from_utf8())
+
+
+func load_book() -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {"ok": true, "value": {"schemaVersion": 1, "runs": []}}
+	return _read_book(path)
 
 
 func save_book(book: Dictionary) -> Dictionary:
@@ -108,6 +112,16 @@ func summarize(route: String) -> Dictionary:
 func restore(text: String) -> Dictionary:
 	var decoded := decode(text)
 	return save_book(decoded.value) if decoded.ok else decoded
+
+
+func export_text() -> Dictionary:
+	var loaded := load_book()
+	return encode(loaded.value) if loaded.ok else loaded
+
+
+func restore_file(source_path: String) -> Dictionary:
+	var loaded := _read_book(source_path)
+	return save_book(loaded.value) if loaded.ok else loaded
 
 
 func reset() -> Dictionary:
