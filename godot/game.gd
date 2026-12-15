@@ -11,11 +11,13 @@ const PLAYER_Y := 640.0
 var run := RunState.new()
 var records := RecordStore.new()
 var record_error := ""
+var record_summary := ""
 var font: Font
 
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
+	_refresh_records()
 	queue_redraw()
 
 
@@ -48,6 +50,22 @@ func _save_run() -> void:
 		_record_failed(saved.error)
 	else:
 		record_error = ""
+		_refresh_records()
+
+
+func _refresh_records() -> void:
+	var result: Dictionary = records.summarize("Desert Canyon")
+	if not result.ok:
+		record_summary = "RECORDS UNAVAILABLE"
+		record_error = "Records unavailable: " + result.error
+		push_warning(record_error)
+		return
+	var summary: Dictionary = result.value
+	if summary.runCount == 0:
+		record_summary = "NO RECORDS YET"
+	else:
+		record_summary = "BEST %d m    CLEAN CHAIN %d    SCORE %d    RUNS %d" % [
+			summary.bestDistanceMeters, summary.bestCleanPassChain, summary.bestScore, summary.runCount]
 
 
 func _record_failed(message: String) -> void:
@@ -109,6 +127,9 @@ func _draw() -> void:
 		label("Press Escape or Enter to resume", 410, 355, 26)
 	else:
 		label("ARROWS: STEER     ESC: PAUSE", 430, 690, 20)
+	if not run.running or run.game_over:
+		draw_rect(Rect2(100, 415, 1080, 48), Color("242b33"))
+		draw_string(font, Vector2(115, 446), record_summary, HORIZONTAL_ALIGNMENT_CENTER, 1050, 20, Color.WHITE)
 	if not record_error.is_empty():
 		draw_rect(Rect2(18, 75, 1244, 40), Color("242b33"))
 		label(record_error, 32, 103, 18)
