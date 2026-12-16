@@ -21,8 +21,44 @@ Polish this ride on the web and Windows before adding more locations.
 - Review local personal bests and run history. Browser records live in site
   storage, not in a shared account.
 
-The web build is live on GitHub Pages. Windows CI exports a **debug** build,
-not a published release. Neither proves native Android or iOS support.
+The web build is live on GitHub Pages. It is published separately from
+`main`. Windows CI exports a **debug** build, not a published release.
+Neither proves native Android or iOS support.
+
+## [Now: polish the city ride](https://github.com/rwrife/lane-weaver/issues?q=is%3Aissue+is%3Aopen+label%3A%22priority%3A+now%22)
+
+- [#3](https://github.com/rwrife/lane-weaver/issues/3) Make narrow passes
+  feel fair at peak density. Check that visible gaps match the collision
+  boundaries and that one fixed line cannot beat every traffic pattern.
+- [#49](https://github.com/rwrife/lane-weaver/issues/49) Measure time to the
+  first playable frame, dense traffic, crashes and retries on web and Windows.
+  Address the biggest measured slowdown against a 60 fps target.
+- [#52](https://github.com/rwrife/lane-weaver/issues/52) Improve the bike,
+  rider, road and trees without obscuring the next gap or parking-bay exit.
+- [#4](https://github.com/rwrife/lane-weaver/issues/4) Connect saved settings,
+  reduced motion and flash limits. Finish touch controls and gamepad support.
+
+## [Next: finish the player experience and delivery](https://github.com/rwrife/lane-weaver/issues?q=is%3Aissue+is%3Aopen+label%3A%22priority%3A+next%22)
+
+- [#6](https://github.com/rwrife/lane-weaver/issues/6) Connect engine,
+  pass-by and city sounds to the ride and saved volume controls.
+- [#5](https://github.com/rwrife/lane-weaver/issues/5) Let players back up,
+  restore and reset local records from Run history.
+- [#50](https://github.com/rwrife/lane-weaver/issues/50) Test the actual
+  browser build before publishing to Pages and document how to roll back.
+- [#7](https://github.com/rwrife/lane-weaver/issues/7) Package the game icon
+  and keep store copy accurate about what players can do today.
+- [#8](https://github.com/rwrife/lane-weaver/issues/8) Replace the Unity
+  release job with a verified Godot Windows ZIP.
+
+## [Later: evaluate expansion](https://github.com/rwrife/lane-weaver/issues?q=is%3Aissue+is%3Aopen+label%3A%22priority%3A+later%22)
+
+- [#51](https://github.com/rwrife/lane-weaver/issues/51) Build native Android
+  and iOS versions and test on phones and tablets. Simulated touch is not a
+  substitute for playing on a device.
+- [#48](https://github.com/rwrife/lane-weaver/issues/48) Once city handling,
+  visuals and performance are reviewed, decide whether Desert Canyon or
+  Neon Tunnel would add a distinct ride. Neither is a promised launch route.
 
 ## Legacy reference
 
