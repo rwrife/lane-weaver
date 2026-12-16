@@ -132,6 +132,46 @@ func test_sliders(scene) -> void:
 	check(controls.throttle == 0., "mouse release outside the slider returns to coast")
 
 
+func test_turn_signal(scene) -> void:
+	var chase = scene.get_node("Chase")
+	var run = scene.run
+	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	var index: int = run.vehicles.find_custom(func(v): return v.active and v.change != null)
+	check(index >= 0, "city opening includes a future lane change")
+	if index < 0:
+		return
+	var car = run.vehicles[index]
+	var model = chase.cars[index]
+	var lamp = chase.indicators[index]
+	var start: float = car.lane
+	var goal: float = car.change.to_lane
+	run.ride.x = 1.6 if minf(start, goal) == 0. else -1.6
+	for frame in range(360):
+		run.tick(1. / 60.)
+		if car.change_time >= 0.:
+			break
+	chase.present(run, 1. / 60.)
+	var warning_time: float = car.change_time
+	check(lamp.visible and lamp.position.x * (goal - start) > 0. and car.lane == start,
+		"the correct rear indicator lights before lateral movement")
+	run.toggle_pause()
+	run.tick(2.)
+	check(car.lane == start and car.change_time == warning_time, "pause freezes the indicator and lane")
+	run.toggle_pause()
+	run.tick(1.2, 0., 0., 0., 1.)
+	chase.present(run, 1.2)
+	check(car.lane != start and car.lane != goal and is_equal_approx(model.position.x, run.lane_x(car.lane))
+		and model.rotation.y * (goal - start) < 0., "a merging car follows its collision path and angles into the turn")
+	run.tick(1.31, 0., 0., 0., 1.)
+	chase.present(run, 1.31)
+	check(not run.game_over and car.lane == goal and not lamp.visible and model.rotation.y == 0.,
+		"the car settles in its new lane and switches off the indicator")
+	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	chase.present(run, 0.)
+	check(not lamp.visible and model.rotation.y == 0. and car.lane == start,
+		"retry resets the pooled indicator, body and collision lane")
+
+
 func _test_game() -> void:
 	var path := "user://game-record-test-%d.json" % OS.get_process_id()
 	if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".tmp"):
@@ -202,6 +242,7 @@ func _test_game() -> void:
 	check(not scene.run.paused, "accept resumes")
 	test_lean(scene)
 	test_sliders(scene)
+	test_turn_signal(scene)
 	scene.run.start(123, RouteRules.Route.DESERT_CANYON)
 	scene.run.spawn_vehicle(1, 0.0)
 	scene.run.tick(0.0)

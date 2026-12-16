@@ -23,6 +23,10 @@ Use a WebGL 2 browser with hardware acceleration. Press **Enter** or tap to
 ride. One collision ends the run, but you can restart even while the bike
 is still coming apart.
 
+Watch for an **amber turn signal**. Cars sometimes move into an empty
+neighboring lane, so a gap along a divider won't stay open forever. Steer
+for the other gap or brake to let the car finish moving across.
+
 | Action | Keyboard |
 | --- | --- |
 | Steer freely | Hold **A/D** or **Left/Right**. Release to straighten without snapping to a lane. |

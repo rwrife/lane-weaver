@@ -10,6 +10,7 @@ const Crash = preload("res://godot/presentation/crash.gd")
 var rider: Node3D
 @onready var camera := Camera3D.new()
 var cars: Array[Node3D] = []
+var indicators: Array[MeshInstance3D] = []
 var preview := State.new()
 var wheels: Array[Node3D] = []
 var bank := 0.
@@ -38,10 +39,22 @@ func _ready() -> void:
 	camera.far = 245.
 	camera.current = true
 	add_child(camera)
+	var amber := StandardMaterial3D.new()
+	amber.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	amber.albedo_color = Color("ffb522")
+	var lamp := BoxMesh.new()
+	lamp.size = Vector3(.34, .13, .05)
+	lamp.material = amber
 	for i in range(preview.traffic.size()):
 		var car := street.make_car(i)
 		add_child(car)
 		cars.append(car)
+		if i < State.VEHICLE_COUNT:
+			var indicator := MeshInstance3D.new()
+			indicator.mesh = lamp
+			indicator.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			car.add_child(indicator)
+			indicators.append(indicator)
 	preview.start(30, Routes.Route.COASTAL_METROPOLIS)
 	present(preview,0.)
 
@@ -66,6 +79,19 @@ func _lean(run: State, pace: float, delta: float) -> void:
 		bank_velocity += ((target - bank) * 576. - bank_velocity * 30.) * step
 		bank += bank_velocity * step
 		remaining -= step
+
+
+func _present_change(i: int, vehicle: State.Vehicle) -> void:
+	var lamp := indicators[i]
+	if not vehicle.change or vehicle.change_time < 0.:
+		lamp.hide()
+		cars[i].rotation.y = 0.
+		return
+	var direction := vehicle.change.to_lane - vehicle.change.from_lane
+	lamp.position = Vector3(.64 * direction, .8, 2.1)
+	lamp.visible = fmod(vehicle.change_time, .6) < .38
+	var turn := maxf(0., vehicle.change_time - State.SIGNAL_SECONDS) / State.CHANGE_SECONDS
+	cars[i].rotation.y = -direction * sin(PI * turn) * deg_to_rad(4.)
 
 
 func present(state: State, delta: float) -> void:
@@ -104,6 +130,8 @@ func present(state: State, delta: float) -> void:
 		cars[i].visible = vehicle.active and vehicle.distance > -4. and vehicle.distance < State.CITY_VIEW
 		if vehicle.active:
 			cars[i].position = Vector3(State.lane_x(vehicle.lane),0,-vehicle.distance)
+			if vehicle.bay < 0:
+				_present_change(i, vehicle)
 	if run.game_over:
 		crash = Crash.new()
 		add_child(crash)

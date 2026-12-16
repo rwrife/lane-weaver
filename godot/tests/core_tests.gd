@@ -38,8 +38,24 @@ func test_city_motion() -> void:
 	check(ride.speed_mps > ride.minimum_mps, "accelerate above the final minimum")
 
 
+func test_city_changes() -> void:
+	var traffic := Traffic.new(98, 3, RouteRules.Route.COASTAL_METROPOLIS)
+	var directions := {}
+	for row in range(1000):
+		var lanes := traffic.city_row(row * .25)
+		var change := traffic.city_change(lanes)
+		if not change:
+			continue
+		check(change.from_lane in lanes and change.to_lane not in lanes, "only an empty lane can be reserved")
+		check(change.to_lane in [0, 1, 2] and absi(change.to_lane - change.from_lane) == 1,
+			"a change cannot cross an occupied lane or enter the parking strip")
+		directions[Vector2i(change.from_lane, change.to_lane)] = true
+	check(directions.size() == 4, "both dividers see traffic move in both directions")
+
+
 func _initialize() -> void:
 	test_city_motion()
+	test_city_changes()
 	check(is_equal_approx(Rules.speed(10.0, 20.0, 2.0, 35.0), 35.0), "speed cap")
 	check(Rules.overlaps(Rect2(0, 0, 2, 2), Rect2(1, 1, 2, 2)), "overlap")
 	check(not Rules.overlaps(Rect2(0, 0, 2, 2), Rect2(2, 0, 2, 2)), "touching is not overlap")

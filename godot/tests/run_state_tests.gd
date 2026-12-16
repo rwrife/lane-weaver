@@ -155,7 +155,7 @@ func test_dense_traffic(throttle: bool, brake: bool) -> void:
 	var late := 0
 	var target_x := 0.
 	var previous_nearest := 0.
-	var changing_rows := 0
+	var saw_signal := false
 	for second in range(165):
 		for frame in range(60):
 			var nearest := INF
@@ -171,7 +171,7 @@ func test_dense_traffic(throttle: bool, brake: bool) -> void:
 				if vehicle.active and absf(vehicle.distance - nearest) < 0.01:
 					if vehicle.change_time >= 0.:
 						target_x = 1.6 if mini(vehicle.change.from_lane, vehicle.change.to_lane) == 0 else -1.6
-						changing_rows += 1
+						saw_signal = true
 					if not lanes.is_empty():
 						check(absf(lanes[0] - vehicle.lane) * RunState.LANE_WIDTH > 1.86,
 							"cars stay separated through a lane change")
@@ -192,6 +192,6 @@ func test_dense_traffic(throttle: bool, brake: bool) -> void:
 		elif second >= 150:
 			late += count
 	check(not run.game_over and run.elapsed > 164, "city remains traversable at maximum density")
-	check(changing_rows > 0, "the rider encountered signalling cars")
+	check(saw_signal, "the rider encountered signalling cars")
 	check(run.speed_mps == (RunState.HIGH_LIMIT if throttle else RunState.CRUISE_LIMIT), "speed stays in tier")
 	check(late > early * 1.5, "late city traffic is materially denser than the opening")
