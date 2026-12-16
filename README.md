@@ -1,33 +1,56 @@
 # Lane Weaver
 
-**Migration in progress:** Open `project.godot` with Godot 4.4.1 to ride
-Coastal Metropolis from an elevated 3D chase camera. Moving traffic is present
-at the start; over 150 seconds the gaps narrow and more rows have two cars,
-always leaving a lane to take. Press Enter to start or restart and Escape
-to pause. Hold Left/Right or A/D to steer anywhere across the road, including
-between cars and through open parking bays. Release to straighten on your
-new line without snapping to a lane. Steering always keeps you facing forward;
-the bike leans farther at speed while the chase camera stays mostly level.
-A run starts at 94 km/h. Hold Up or W to accelerate to 216 km/h, Space to
-brake, or release both to coast back to cruising speed. The minimum rises
-from 72 to 151 km/h over the first 150 seconds. **MIN** and the white mark on
-the speed bar show the current minimum. Hold Down or S to wheelie;
-release or brake to land. Lifting the front wheel does not bypass collisions.
+**[Play Lane Weaver in your browser](https://rwrife.github.io/lane-weaver/)** · No install. No account.
+
+**Two cars. One gap. Do you take it?**
+
+You hit the streets of Coastal Metropolis at 94 km/h. Thread your motorcycle
+between cars or swing wide through an empty parking bay. Each clean pass
+builds your score multiplier. Traffic gets tighter, and two and a half minutes
+in, even the brakes won't take you below 151 km/h. How long can you keep the
+chain alive?
+
+[![The rider squeezing between two cars at 151 km/h in Coastal Metropolis](docs/screenshots/split.webp)](https://rwrife.github.io/lane-weaver/)
+
+<p>
+  <img src="docs/screenshots/lean.webp" width="49%" alt="Leaning right at 216 km/h to line up the next gap">
+  <img src="docs/screenshots/wheelie.webp" width="49%" alt="Pulling a wheelie alongside a blue car on the city boulevard">
+</p>
+
+## How to play
+
+Use a WebGL 2 browser with hardware acceleration. Press **Enter** or tap to
+ride. One collision ends the run, but you can restart even while the bike
+is still coming apart.
+
+| Action | Keyboard |
+| --- | --- |
+| Steer freely | Hold **A/D** or **Left/Right**. Release to straighten without snapping to a lane. |
+| Accelerate | Hold **W** or **Up** to reach 216 km/h. Release to coast. |
+| Brake | Hold **Space**. **MIN** and the white mark show the speed floor as it rises from 72 to 151 km/h. |
+| Wheelie | Hold **S** or **Down**. Release or brake to land. You still need a clear path. |
+| Pause / resume | **Esc** |
+
 On touchscreens, hold the left or right side to steer and use a second finger
-on **BRAKE** or **GAS** in the bottom corners. Touch pause and
-mobile operation are not yet verified. The motorcycle, rider, cars and street
-textures are original, bundled assets. `python tools/art/street.py` rebuilds
+on **BRAKE** or **GAS** in the bottom corners. Touch pause and mobile operation
+are not yet verified.
+
+Check **Run history** on the title or results screen to see your distance,
+best clean-pass chain and score. Browser records stay in that browser's site
+storage.
+
+## Development
+
+**Migration in progress:** Open `project.godot` with Godot 4.4.1 to run the
+game locally. The motorcycle, rider, cars and street textures are original,
+bundled assets. `python tools/art/street.py` rebuilds
 the leaf clusters, road wear, aggregate and facades with NumPy and Pillow.
 The city assembles the branches, tree crowns and architectural details in
 shared instance buffers; the desktop export uses GPU-compressed street textures.
 `python tools/art/vehicles.py` regenerates the traffic, breakaway motorcycle and
-articulated rider. On impact the score locks immediately while an explosion,
-loose bike parts and the thrown rider play out in moving traffic. Enter or
-tap restarts even during the crash; results and history appear afterward.
-Completed runs are saved locally and city personal bests are shown on
-the start and game-over screens. Choose **Run history** on either screen to
-review saved runs newest first, with their route, completion time (UTC),
-distance, clean chain and score. The record store supports exporting validated
+articulated rider.
+
+The record store supports exporting validated
 text and restoring a validated backup file, but import/export and reset
 controls are not yet available. Unity draft saves are
 not automatically imported. Settings storage, route palettes and route
@@ -41,6 +64,29 @@ release workflow does not export the Godot project. Run headless checks with
 The Godot Windows debug export gate produces a CI artifact, not a release.
 Its executable currently uses the default icon; platform icon wiring and Godot
 release automation remain outstanding.
+
+## Web build
+
+Install Git LFS and Godot 4.4.1 with the matching export templates. From
+the repository root, create an empty `web-build` directory beside the
+checkout, then run:
+
+```sh
+git lfs pull
+godot --headless --editor --import
+godot --headless --export-release Web ../web-build/index.html
+python -m http.server 8000 --directory ../web-build
+```
+
+Open `http://localhost:8000/` rather than opening the HTML file directly.
+The Web preset uses the Compatibility renderer and single-threaded WebAssembly
+so GitHub Pages can serve it without special headers. To publish an update,
+copy the generated `index.*` files to the root of the `gh-pages` branch,
+keeping `.nojekyll` and the license notices, then commit and push that branch.
+Merging source changes into `main` alone does not redeploy the game.
+
+<details>
+<summary>Original Unity plan (historical)</summary>
 
 Offline arcade motorcycle traffic-dodger for players who want short, replayable highway runs on Windows, phones, and tablets. Weave through traffic at rising speeds on original desert, tunnel, and city roads; beat your own distance and clean-pass records.
 
@@ -85,3 +131,5 @@ Identifier: `com.infinityball.laneweaver` for Unity package, Android application
 5. `.github/workflows/release.yml`: `v*` tag/manual Windows zip on GitHub release; stores later.
 
 Install Unity 6.3 LTS (6000.3.x), open repository in Unity Hub after skeleton issue completes, select StandaloneWindows64, and run EditMode tests. No working scene exists yet. See [PLAN.md](PLAN.md) and open issues. License: MIT.
+
+</details>
