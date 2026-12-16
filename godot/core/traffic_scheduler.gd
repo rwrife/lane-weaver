@@ -28,3 +28,12 @@ func next_lane(elapsed: float) -> int:
 	var spawn := float(_roll()) / float(UINT_MAX) < density
 	var lane := _roll() % _lane_count
 	return lane if spawn else -1
+
+
+func city_row(elapsed: float) -> Array[int]:
+	var first := int(_roll() % 3)
+	var lanes: Array[int] = [first]
+	var progress := clampf(elapsed / 150.0, 0.0, 1.0)
+	if float(_roll()) / UINT_MAX < lerpf(0.25, 0.9, progress):
+		lanes.append((first + 1 + int(_roll() % 2)) % 3)
+	return lanes

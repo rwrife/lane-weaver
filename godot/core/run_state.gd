@@ -2,11 +2,13 @@ extends RefCounted
 
 const Rules = preload("res://godot/core/run_rules.gd")
 const Traffic = preload("res://godot/core/traffic_scheduler.gd")
+const Routes = preload("res://godot/core/route_rules.gd")
 
 const LANE_WIDTH := 3.2
 const SPAWN_DISTANCE := 75.0
 const VEHICLE_COUNT := 18
 const LANE_SPEED := 3.0
+const CITY_VIEW := 154.0
 
 class Vehicle:
 	var active := false
@@ -23,6 +25,13 @@ var spawn_timer := 0.6
 var running := false
 var paused := false
 var game_over := false
+var city := false
+var speed_mps := 18.0
+var _next_city_row := 0.0
+
+
+static func city_spacing(seconds: float) -> float:
+	return lerpf(34.0, 20.0, clampf(seconds / 150.0, 0.0, 1.0))
 
 
 func _init() -> void:
@@ -42,6 +51,19 @@ func start(seed: int, route: int) -> void:
 	game_over = false
 	for vehicle in vehicles:
 		vehicle.active = false
+	city = route == Routes.Route.COASTAL_METROPOLIS
+	speed_mps = 18.0
+	if city:
+		spawn_vehicle(0 if seed % 2 == 0 else 2, 15.0)
+		_next_city_row = 38.0
+		_fill_city()
+
+
+func _fill_city() -> void:
+	while _next_city_row <= CITY_VIEW:
+		for lane in scheduler.city_row(elapsed):
+			spawn_vehicle(lane, _next_city_row)
+		_next_city_row += city_spacing(elapsed)
 
 
 func shift(direction: int) -> void:
@@ -70,8 +92,11 @@ func tick(delta: float) -> void:
 	if not running or paused or game_over:
 		return
 	elapsed += delta
-	var travel := Rules.speed(elapsed, 18.0, 0.35, 42.0) * delta
-	distance += travel
+	speed_mps = Rules.speed(elapsed, 18.0, 0.35, 42.0)
+	distance += speed_mps * delta
+	# City cars move with the rider. Limit closing speed so even a two-lane
+	# change fits between the tightest rows at maximum density.
+	var travel := (minf(18.0, speed_mps * 0.58) if city else speed_mps) * delta
 	var previous_lane_position: float = motion.position
 	motion.tick(delta, LANE_SPEED)
 	var player_x := (motion.position - 1.0) * LANE_WIDTH
@@ -106,6 +131,10 @@ func tick(delta: float) -> void:
 				score.clean_pass(100)
 		if vehicle.distance < -8.0:
 			vehicle.active = false
+	if city:
+		_next_city_row -= travel
+		_fill_city()
+		return
 	spawn_timer -= delta
 	if spawn_timer <= 0.0:
 		var lane: int = scheduler.next_lane(elapsed)
