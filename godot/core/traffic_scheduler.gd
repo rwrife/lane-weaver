@@ -3,9 +3,15 @@ extends RefCounted
 const RouteRules = preload("res://godot/core/route_rules.gd")
 const UINT_MAX := 0xffffffff
 
+class LaneChange:
+	var from_lane: int
+	var to_lane: int
+	var lead_seconds: float
+
 var _state: int
 var _lane_count: int
 var _route: int
+var _straight_rows := 1
 
 
 func _init(seed: int, lane_count: int, route: int) -> void:
@@ -37,3 +43,21 @@ func city_row(elapsed: float) -> Array[int]:
 	if float(_roll()) / UINT_MAX < lerpf(0.25, 0.9, progress):
 		lanes.append((first + 1 + int(_roll() % 2)) % 3)
 	return lanes
+
+
+func city_change(lanes: Array[int]) -> LaneChange:
+	if _straight_rows > 0:
+		_straight_rows -= 1
+		return null
+	_straight_rows = 2 + _roll() % 3
+	# Rows move at the same speed. Reserve one empty neighbour for one car;
+	# no other car in this row can cross or claim the same gap.
+	var change := LaneChange.new()
+	if lanes.size() == 1:
+		change.from_lane = lanes[0]
+		change.to_lane = 1 if lanes[0] != 1 else 2 * (_roll() % 2)
+	else:
+		change.to_lane = 3 - lanes[0] - lanes[1]
+		change.from_lane = 1 if change.to_lane != 1 else lanes[_roll() % 2]
+	change.lead_seconds = lerpf(1.4, 2.55, float(_roll()) / UINT_MAX)
+	return change
