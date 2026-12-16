@@ -27,7 +27,9 @@ func test_lean(scene) -> void:
 	for fps in [30, 60, 120]:
 		var slow_bank := 0.
 		for fast in [false, true]:
-			scene._start_run()
+			# Seed 30 puts the opening car on the left, clear of the right-hand turn.
+			scene.run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+			chase.present(scene.run, 0.)
 			if fast:
 				scene.run.ride.speed_mps = scene.run.HIGH_LIMIT
 			Input.action_press("ui_right")
