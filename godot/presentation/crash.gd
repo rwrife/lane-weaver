@@ -23,7 +23,7 @@ var deflected := false
 
 
 func launch(run: State, bike: Node3D, cars: Array[Node3D], street: Street, camera: Camera3D) -> void:
-	impact = Vector3(State.lane_x(run.motion.position),0,0)
+	impact = Vector3(run.player_x,0,0)
 	camera_origin = camera.position
 	camera_fov = camera.fov
 	side = -1. if impact.x > 0. else 1.
@@ -53,7 +53,7 @@ func _box(body: PhysicsBody3D, size: Vector3, offset := Vector3.ZERO) -> void:
 
 
 func _continue_traffic(run: State, cars: Array[Node3D], street: Street) -> void:
-	var next_lane := clampi(roundi(run.motion.position) + int(side),0,2)
+	var next_lane := clampi(1 + roundi(run.player_x / State.LANE_WIDTH) + int(side),0,2)
 	var following := false
 	for i in range(cars.size()):
 		var vehicle := run.traffic[i]

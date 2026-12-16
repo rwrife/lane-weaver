@@ -54,11 +54,11 @@ func present(state: State, delta: float) -> void:
 		crash.free()
 		crash = null
 		rider.show()
-	var x := State.lane_x(run.motion.position)
+	var x := run.player_x
 	if run.distance == 0.:
 		bank = 0.
 	if not run.paused and not run.game_over:
-		var target := clampf(run.motion.target_lane-run.motion.position,-1.,1.)
+		var target := run.ride.heading / run.ride.MAX_HEADING if run.city else clampf(run.motion.target_lane-run.motion.position,-1.,1.)
 		bank = lerpf(bank,-target*.49,1.-exp(-delta*16.))
 	var rear := wheels[0].position
 	var pitch := smoothstep(0.,1.,run.wheelie) * .56

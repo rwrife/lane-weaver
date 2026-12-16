@@ -44,14 +44,35 @@ func _test_game() -> void:
 	var chase = scene.get_node("Chase")
 	check(scene.run.city and chase.camera.position.y > 1.65 and chase.camera.position.z > 0,
 		"city ride starts with the camera above and behind the rider")
-	scene._unhandled_input(action("ui_left"))
-	check(scene.run.motion.target_lane == 0, "left changes lanes")
+	Input.action_press("ui_left")
 	scene._process(.1)
+	Input.action_release("ui_left")
 	var first = scene.run.vehicles[0]
 	check(chase.cars[0].visible and is_equal_approx(chase.cars[0].position.z, -first.distance) and \
 		is_equal_approx(chase.cars[0].position.x,(first.lane-1)*scene.run.LANE_WIDTH), "traffic models follow collision positions")
 	check(chase.rider.position.x < 0 and chase.rider.rotation.z > 0 and not is_zero_approx(chase.wheels[0].rotation.x),
 		"bike moves, banks and rolls with the simulation")
+	scene._process(.2)
+	var line: float = scene.run.player_x
+	scene._process(.2)
+	check(line < 0. and line > -1. and scene.run.player_x == line, "release holds the chosen offset")
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = true
+	touch.position = Vector2(1100, 400)
+	scene._unhandled_input(touch)
+	scene._process(.2)
+	touch.pressed = false
+	scene._unhandled_input(touch)
+	scene._process(.2)
+	check(scene.run.player_x > line and scene.run.ride.heading == 0., "touch steers until released")
+	var space := InputEventKey.new()
+	space.physical_keycode = KEY_SPACE
+	space.pressed = true
+	check(space.is_action_pressed("brake"), "Space maps to brake")
+	Input.action_press("brake")
+	scene._process(.4)
+	Input.action_release("brake")
+	check(scene.run.speed_mps == scene.run.ride.minimum_mps, "braking reaches the rising minimum")
 	scene._start_run()
 	Input.action_press("ui_up")
 	Input.action_press("ui_down")
@@ -69,6 +90,8 @@ func _test_game() -> void:
 		and is_equal_approx(parked_model.position.x,scene.run.lane_x(-1)), "parking collisions match the model")
 	scene._unhandled_input(action("ui_cancel"))
 	check(scene.run.paused, "cancel pauses")
+	scene._unhandled_input(space)
+	check(scene.run.paused, "brake does not double as resume")
 	scene._unhandled_input(action("ui_accept"))
 	check(not scene.run.paused, "accept resumes")
 	scene.run.start(123, RouteRules.Route.DESERT_CANYON)
