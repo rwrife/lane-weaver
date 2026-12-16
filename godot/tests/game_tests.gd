@@ -34,6 +34,7 @@ func _test_game() -> void:
 	check(scene.record_summary == "NO RECORDS YET", "empty history is shown")
 	scene.records_button.pressed.emit()
 	check(scene.history.visible and scene.history.status.text == "No completed runs yet.", "open empty history from title")
+	check(scene.history.get_global_rect().is_equal_approx(root.get_visible_rect()), "history fills the viewport")
 	scene._unhandled_input(action("ui_accept"))
 	check(not scene.run.running, "history prevents starting a run")
 	scene._unhandled_input(action("ui_cancel"))

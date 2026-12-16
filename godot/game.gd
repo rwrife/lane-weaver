@@ -15,8 +15,8 @@ var record_error := ""
 var record_summary := ""
 var font: Font
 
-@onready var records_button: Button = $RecordsButton
-@onready var history: RunHistory = $RunHistory
+@onready var records_button: Button = $Interface/RecordsButton
+@onready var history: RunHistory = $Interface/RunHistory
 
 
 func _ready() -> void:
