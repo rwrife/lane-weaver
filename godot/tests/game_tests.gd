@@ -60,33 +60,76 @@ func test_lean(scene) -> void:
 		"banking mid-wheelie preserves the steering angle and rear pivot")
 
 
-func test_touch_pedals(scene) -> void:
+func touch(scene, id: int, point: Vector2, pressed := true, canceled := false) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = id
+	event.position = point
+	event.pressed = pressed
+	event.canceled = canceled
+	scene._unhandled_input(event)
+
+
+func drag(scene, id: int, point: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = id
+	event.position = point
+	scene._unhandled_input(event)
+
+
+func test_sliders(scene) -> void:
 	scene._start_run()
-	var steer := InputEventScreenTouch.new()
-	steer.position = Vector2(100, 300)
-	steer.pressed = true
-	scene._unhandled_input(steer)
-	var pedal := InputEventScreenTouch.new()
-	pedal.index = 1
-	pedal.pressed = true
-	pedal.position = Vector2(1170, 650)
-	scene._unhandled_input(pedal)
+	var controls = scene.controls
+	touch(scene, 0, Vector2(207, 650))
+	touch(scene, 1, Vector2(1200, 516))
+	scene._process(.01)
+	check(controls.visible and controls.steer == 0. and controls.throttle == 0. and controls.brake == 0.,
+		"both slider centres tolerate a little thumb drift")
+	drag(scene, 0, Vector2(132, 640))
+	drag(scene, 1, Vector2(1200, 460))
+	touch(scene, 2, Vector2(330, 650))
+	var initial_speed: float = scene.run.speed_mps
 	scene._process(.2)
-	check(scene.run.speed_mps > 27. and scene.run.player_x < 0., "second touch accelerates while steering")
-	pedal.pressed = false
-	scene._unhandled_input(pedal)
-	steer.pressed = false
-	scene._unhandled_input(steer)
-	pedal.position = Vector2(100, 650)
-	pedal.pressed = true
-	scene._unhandled_input(pedal)
-	scene._process(.5)
-	check(scene.run.speed_mps == scene.run.ride.minimum_mps and scene.run.ride.heading == 0.,
-		"touch brake does not steer")
-	pedal.pressed = false
-	scene._unhandled_input(pedal)
+	check(is_equal_approx(scene.run.ride.heading, -.5 * scene.run.ride.MAX_HEADING)
+		and is_equal_approx(scene.run.speed_mps, initial_speed + .9),
+		"simultaneous half steering and gas are not stolen by a third finger")
+	drag(scene, 1, Vector2(1200, 400))
+	check(controls.throttle == 1. and controls.lift == 0., "full gas has room before lift")
+	drag(scene, 1, Vector2(1170, 358))
+	touch(scene, 0, Vector2.ZERO, false)
+	scene._process(.25)
+	check(scene.run.ride.heading == 0. and is_equal_approx(scene.run.wheelie, .5),
+		"steering releases independently while the right slider controls wheelie height")
+	drag(scene, 1, Vector2(600, 250))
+	check(controls.lift == 1., "a captured drag beyond the rail clamps at full wheelie")
+	drag(scene, 1, Vector2(1150, 585))
+	initial_speed = scene.run.speed_mps
+	scene._process(.2)
+	check(is_equal_approx(scene.run.speed_mps, initial_speed - 1.8) and scene.run.wheelie == 0.,
+		"dragging through neutral to half brake cuts gas and lands the bike")
+	touch(scene, 1, Vector2.ZERO, false, true)
+	check(controls.brake == 0., "cancelling a touch releases the brake")
+	touch(scene, 0, Vector2(350, 650))
+	touch(scene, 1, Vector2(1200, 340))
+	scene._unhandled_input(action("ui_cancel"))
+	scene._process(.01)
+	check(not controls.visible and controls.steer == 0. and controls.throttle == 0. and controls.lift == 0.,
+		"pause hides and resets both rails")
+	scene._unhandled_input(action("ui_accept"))
+	drag(scene, 0, Vector2(40, 650))
+	touch(scene, 1, Vector2(1200, 680))
+	scene._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(controls.steer == 0. and controls.brake == 0., "old drags and lost focus leave no stuck inputs")
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.position = Vector2(1200, 410)
+	mouse.pressed = true
+	scene._unhandled_input(mouse)
+	check(controls.throttle == 1., "mouse can grab the gas rail")
+	mouse.pressed = false
+	mouse.position = Vector2.ZERO
+	scene._unhandled_input(mouse)
 	scene._process(.1)
-	check(scene.run.speed_mps < 21., "releasing touch brake returns to coasting without stuck throttle")
+	check(controls.throttle == 0., "mouse release outside the slider returns to coast")
 
 
 func _test_game() -> void:
@@ -123,13 +166,9 @@ func _test_game() -> void:
 	var line: float = scene.run.player_x
 	scene._process(.2)
 	check(line < 0. and line > -1. and scene.run.player_x == line, "release holds the chosen offset")
-	var touch := InputEventScreenTouch.new()
-	touch.pressed = true
-	touch.position = Vector2(1100, 400)
-	scene._unhandled_input(touch)
+	touch(scene, 0, Vector2(342, 645))
 	scene._process(.2)
-	touch.pressed = false
-	scene._unhandled_input(touch)
+	touch(scene, 0, Vector2.ZERO, false)
 	scene._process(.2)
 	check(scene.run.player_x > line and scene.run.ride.heading == 0., "touch steers until released")
 	var space := InputEventKey.new()
@@ -162,7 +201,7 @@ func _test_game() -> void:
 	scene._unhandled_input(action("ui_accept"))
 	check(not scene.run.paused, "accept resumes")
 	test_lean(scene)
-	test_touch_pedals(scene)
+	test_sliders(scene)
 	scene.run.start(123, RouteRules.Route.DESERT_CANYON)
 	scene.run.spawn_vehicle(1, 0.0)
 	scene.run.tick(0.0)

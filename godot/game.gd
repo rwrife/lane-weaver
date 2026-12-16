@@ -4,21 +4,16 @@ const RunState = preload("res://godot/core/run_state.gd")
 const RouteRules = preload("res://godot/core/route_rules.gd")
 const RecordStore = preload("res://godot/core/record_store.gd")
 const RunHistory = preload("res://godot/presentation/run_history.gd")
-const WIDTH := 1280.0
+const RideControls = preload("res://godot/presentation/ride_controls.gd")
 const CITY_NAME := "Coastal Metropolis"
-const BRAKE_PAD := Rect2(26, 604, 164, 90)
-const GAS_PAD := Rect2(1090, 604, 164, 90)
 
 var run := RunState.new()
 var records := RecordStore.new()
 var record_error := ""
 var record_summary := ""
 var font: Font
-var steering_touch := -1
-var touch_steer := 0.
-var brake_touch := -1
-var gas_touch := -1
 
+@onready var controls: RideControls = $RideControls
 @onready var records_button: Button = $Interface/RecordsButton
 @onready var history: RunHistory = $Interface/RunHistory
 
@@ -35,11 +30,14 @@ func _process(delta: float) -> void:
 	var was_game_over: bool = run.game_over
 	var steer := Input.get_axis("ui_left", "ui_right")
 	steer += float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
-	run.tick(delta, gas_touch >= 0 or Input.is_action_pressed("ui_up") or Input.is_physical_key_pressed(KEY_W),
-		Input.is_action_pressed("ui_down") or Input.is_physical_key_pressed(KEY_S),
-		steer + touch_steer, _braking())
+	var gas := Input.is_action_pressed("ui_up") or Input.is_physical_key_pressed(KEY_W)
+	var lift := Input.is_action_pressed("ui_down") or Input.is_physical_key_pressed(KEY_S)
+	run.tick(delta, 1. if gas else controls.throttle, 1. if lift else controls.lift,
+		steer + controls.steer, _brake_strength())
 	$Chase.present(run,delta)
+	controls.visible = run.running and not run.paused and not run.game_over
 	if not was_game_over and run.game_over:
+		controls.clear()
 		_save_run()
 	if run.game_over and not history.visible and not $Chase.showing_crash():
 		records_button.show()
@@ -102,46 +100,18 @@ func _close_history() -> void:
 
 func _start_run() -> void:
 	records_button.hide()
-	_clear_touches()
+	controls.clear()
 	run.start(randi(), RouteRules.Route.COASTAL_METROPOLIS)
 	$Chase.present(run,0.)
 
 
-func _braking() -> bool:
-	return brake_touch >= 0 or Input.is_action_pressed("brake")
-
-
-func _clear_touches() -> void:
-	brake_touch = -1
-	gas_touch = -1
-	steering_touch = -1
-	touch_steer = 0.
+func _brake_strength() -> float:
+	return 1. if Input.is_action_pressed("brake") else controls.brake
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_clear_touches()
-
-
-func _touch(event: InputEventScreenTouch) -> void:
-	if not event.pressed or event.canceled:
-		if event.index == steering_touch:
-			steering_touch = -1
-			touch_steer = 0.
-		elif event.index == brake_touch:
-			brake_touch = -1
-		elif event.index == gas_touch:
-			gas_touch = -1
-	elif not run.running or run.game_over:
-		_start_run()
-	elif not run.paused:
-		if BRAKE_PAD.has_point(event.position):
-			brake_touch = event.index
-		elif GAS_PAD.has_point(event.position):
-			gas_touch = event.index
-		elif steering_touch < 0:
-			steering_touch = event.index
-			touch_steer = -1. if event.position.x < WIDTH * .5 else 1.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and controls:
+		controls.clear()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -158,12 +128,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif run.paused:
 			run.toggle_pause()
 	elif event.is_action_pressed("ui_cancel"):
-		_clear_touches()
+		controls.clear()
 		run.toggle_pause()
-	elif event is InputEventScreenTouch:
-		_touch(event)
-	elif event is InputEventScreenDrag and event.index == steering_touch:
-		touch_steer = -1. if event.position.x < WIDTH * .5 else 1.
+	elif not run.running or run.game_over:
+		if event is InputEventScreenTouch and event.pressed and not event.canceled:
+			_start_run()
+	elif not run.paused:
+		controls.handle(event)
 
 
 func _draw() -> void:
@@ -195,26 +166,19 @@ func _draw() -> void:
 		label("km/h",120,95,16)
 		draw_string(font,Vector2(169,94),"%d pts" % run.score.score,HORIZONTAL_ALIGNMENT_RIGHT,108,16)
 		var minimum := run.ride.minimum_mps if run.city else 0.
-		var accent := Color("ff8668") if _braking() else gold
+		var accent := Color("ff8668") if _brake_strength() > 0. else gold
 		draw_string(font,Vector2(182,54),"MIN %d" % roundi(minimum*3.6),HORIZONTAL_ALIGNMENT_RIGHT,95,15,accent)
 		draw_rect(Rect2(43,113,234,4),Color(1,1,1,.22))
 		draw_rect(Rect2(43,113,234*run.speed_mps/RunState.HIGH_LIMIT,4),accent)
 		draw_rect(Rect2(42+234*minimum/RunState.HIGH_LIMIT,109,2,12),Color.WHITE)
 		var status := "HIGH SPEED   " if run.speed_mps > RunState.CRUISE_LIMIT else ""
-		if _braking():
+		if _brake_strength() > 0.:
 			status = "BRAKING"
 		elif run.wheelie > .1:
 			status += "WHEELIE"
 		if not status.is_empty():
 			draw_rect(Rect2(26,133,268,32),ink)
 			label(status,43,155,15)
-		if DisplayServer.is_touchscreen_available():
-			draw_rect(BRAKE_PAD,accent if brake_touch >= 0 else ink)
-			draw_rect(GAS_PAD,gold if gas_touch >= 0 else ink)
-			draw_string(font,Vector2(BRAKE_PAD.position.x,657),"BRAKE",HORIZONTAL_ALIGNMENT_CENTER,
-				BRAKE_PAD.size.x,21,ink if brake_touch >= 0 else Color.WHITE)
-			draw_string(font,Vector2(GAS_PAD.position.x,657),"GAS",HORIZONTAL_ALIGNMENT_CENTER,
-				GAS_PAD.size.x,21,ink if gas_touch >= 0 else Color.WHITE)
 	if not record_error.is_empty():
 		draw_rect(Rect2(18, 75, 1244, 40), Color("242b33"))
 		label(record_error, 32, 103, 18)

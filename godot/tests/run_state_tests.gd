@@ -17,34 +17,41 @@ func test_city_controls() -> void:
 	for side in [-1, 1]:
 		run.start(30 if side < 0 else 31, RouteRules.Route.COASTAL_METROPOLIS)
 		check(run.speed_mps > 25., "city starts at a rolling highway speed")
-		run.tick(1., false, true, side)
+		run.tick(1., 0., 1., side)
 		check(run.player_x == side * run.ride.ROAD_LIMIT and not run.game_over and run.score.score == 100,
 			"open parking strip allows a scored overtake but not steering onto the sidewalk")
-		run.tick(2., true, true)
+		run.tick(2., 1., 1.)
 		check(run.game_over and run.score.crashed, "wheelie cannot skip a parked car on a long frame")
 	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
 	check(run.wheelie == 0. and run.speed_mps == run.ride.START_SPEED and run.player_x == 0. and run.ride.heading == 0.,
 		"restart resets pace, wheelie and steering")
 	for vehicle in run.vehicles:
 		vehicle.active = false
-	run.tick(3., true, true)
+	run.tick(3., 1., 1.)
 	check(run.speed_mps > RunState.CRUISE_LIMIT and run.wheelie == 1., "throttle enters high tier while lifting")
 	run.toggle_pause()
 	var speed := run.speed_mps
-	run.tick(1., false, false, -1., true)
+	run.tick(1., 0., 0., -1., 1.)
 	check(run.wheelie == 1. and run.speed_mps == speed and run.player_x == 0., "pause freezes controls")
 	run.toggle_pause()
 	run.tick(.5)
 	check(run.wheelie == 0. and run.speed_mps < speed, "release lands and coasts")
 	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
-	run.tick(.6, true, true, 0., true)
+	run.tick(.6, 1., 1., 0., 1.)
 	check(run.speed_mps == run.ride.minimum_mps and run.wheelie == 0., "brake wins over lift and throttle")
-	run.tick(.5, true)
+	run.tick(.5, 1.)
 	check(run.speed_mps > run.ride.minimum_mps + 4., "accelerate away from the minimum")
+	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	run.tick(.5, .5, .4)
+	check(is_equal_approx(run.speed_mps, 28.25) and is_equal_approx(run.wheelie, .4),
+		"partial throttle and lift control acceleration and front wheel height")
+	run.tick(.2, 1., 1., 0., .25)
+	check(is_equal_approx(run.speed_mps, 27.35) and run.wheelie == 0.,
+		"even a light brake overrides full throttle and lands the bike")
 	run.start(1, RouteRules.Route.DESERT_CANYON)
 	run.shift(-1)
 	run.shift(-1)
-	run.tick(.5, true, true)
+	run.tick(.5, 1., 1.)
 	check(run.motion.target_lane == 0 and run.speed_mps < 19. and run.wheelie == 0.,
 		"other routes retain three lanes and the original speed progression")
 
@@ -55,14 +62,14 @@ func test_split_row() -> void:
 		run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
 		run.spawn_vehicle(1, 15.)
 		for frame in range(fps * 2):
-			run.tick(1. / fps, false, false, -1. if frame < fps / 4. else 0.)
+			run.tick(1. / fps, 0., 0., -1. if frame < fps / 4. else 0.)
 		check(not run.game_over and run.score.clean_pass_chain == 2 and absf(run.player_x + 1.6) < .2,
 			"hold a line between two adjacent cars and score both passes at %d fps" % fps)
 		run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
 		run.spawn_vehicle(1, 15.)
-		run.tick(.25, false, false, -1.)
+		run.tick(.25, 0., 0., -1.)
 		run.tick(.65)
-		run.tick(.5, false, false, 1.)
+		run.tick(.5, 0., 0., 1.)
 		check(run.game_over and run.score.crashed, "cutting back while alongside clips the car")
 
 
@@ -143,7 +150,7 @@ func test_dense_traffic(throttle: bool, brake: bool) -> void:
 				target_x = 1.6 if target_x <= 0. else -1.6
 			previous_nearest = nearest
 			var steer := clampf((target_x - run.player_x) / (run.speed_mps * .02), -1., 1.)
-			run.tick(1. / 60., throttle, false, steer, brake)
+			run.tick(1. / 60., float(throttle), 0., steer, float(brake))
 			if run.game_over:
 				check(false, "no safe weave at %.2f s, x=%.2f, target=%.2f" % [run.elapsed, run.player_x, target_x])
 				return

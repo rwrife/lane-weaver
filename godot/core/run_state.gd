@@ -122,10 +122,13 @@ func spawn_vehicle(lane: int, at_distance: float = SPAWN_DISTANCE) -> bool:
 	return false
 
 
-func tick(delta: float, throttle := false, lift := false, steer := 0., brake := false) -> void:
+func tick(delta: float, throttle := 0., lift := 0., steer := 0., brake := 0.) -> void:
 	assert(is_finite(delta) and delta >= 0.0)
 	if not running or paused or game_over:
 		return
+	throttle = clampf(throttle, 0., 1.)
+	lift = clampf(lift, 0., 1.)
+	brake = clampf(brake, 0., 1.)
 	# Resolve the curved path and impact pose even after a long frame.
 	while city and delta > CITY_STEP:
 		_step(CITY_STEP, throttle, lift, steer, brake)
@@ -142,13 +145,13 @@ func _path_x(from_x: float, fraction: float, delta: float) -> float:
 	return move_toward(from_x, player_x, LANE_SPEED * LANE_WIDTH * delta * fraction)
 
 
-func _step(delta: float, throttle: bool, lift: bool, steer: float, brake: bool) -> void:
+func _step(delta: float, throttle: float, lift: float, steer: float, brake: float) -> void:
 	var previous_x := player_x
 	elapsed += delta
 	if city:
 		ride.tick(delta, elapsed, steer, throttle, brake)
-		var lifting := lift and not brake
-		wheelie = move_toward(wheelie, 1. if lifting else 0., delta * (2.4 if lifting else 3.2))
+		var target_lift := 0. if brake > 0. else lift
+		wheelie = move_toward(wheelie, target_lift, delta * (2.4 if target_lift > wheelie else 3.2))
 	else:
 		motion.tick(delta, LANE_SPEED)
 	var forward := (ride.forward_mps if city else speed_mps) * delta

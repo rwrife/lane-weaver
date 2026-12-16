@@ -31,9 +31,11 @@ is still coming apart.
 | Wheelie | Hold **S** or **Down**. Release or brake to land. You still need a clear path. |
 | Pause / resume | **Esc** |
 
-On touchscreens, hold the left or right side to steer and use a second finger
-on **BRAKE** or **GAS** in the bottom corners. Touch pause and mobile operation
-are not yet verified.
+Use both thumbs on the on-screen sliders, or drag either one with a mouse.
+Slide **STEER** left or right for a gentle correction or a full lean. On the
+right, slide up from **COAST** to **GAS**, then farther up to raise the front
+wheel. Slide down from **COAST** to brake. Release either slider to return
+it to neutral. Touch pause and native mobile operation are not yet verified.
 
 Check **Run history** on the title or results screen to see your distance,
 best clean-pass chain and score. Browser records stay in that browser's site
