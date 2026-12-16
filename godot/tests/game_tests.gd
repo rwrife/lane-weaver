@@ -132,6 +132,25 @@ func test_sliders(scene) -> void:
 	check(controls.throttle == 0., "mouse release outside the slider returns to coast")
 
 
+func test_screen_sizes(scene) -> void:
+	var controls = scene.controls
+	scene._start_run()
+	for size in [Vector2i(390, 844), Vector2i(844, 390), Vector2i(1024, 768), Vector2i(1280, 720)]:
+		root.size = size
+		var view := root.get_visible_rect().size
+		check(absf(view.aspect() - Vector2(size).aspect()) < .003, "game fills %s without letterboxing" % size)
+		check(controls.steer == 0. and controls.throttle == 0., "rotation cancels held controls")
+		touch(scene, 0, Vector2(69, view.y - 70))
+		touch(scene, 1, view - Vector2(80, 310))
+		check(controls.steer == -1. and controls.throttle == 1. and controls.lift == 0.,
+			"the two thumbs reach steering and gas from opposite corners at %s" % size)
+		drag(scene, 1, view - Vector2(80, 392))
+		check(controls.lift == 1., "wheelie follows the top of the resized rail")
+		drag(scene, 1, view - Vector2(80, 80))
+		check(controls.brake == 1. and controls.lift == 0., "brake follows the bottom of the resized rail")
+	controls.clear()
+
+
 func test_turn_signal(scene) -> void:
 	var chase = scene.get_node("Chase")
 	var run = scene.run
@@ -178,6 +197,7 @@ func _test_game() -> void:
 		push_error("Game record test path already exists")
 		quit(1)
 		return
+	root.size = Vector2i(1280, 720)
 	var scene = load("res://godot/main.tscn").instantiate()
 	scene.records = RecordStore.new(path)
 	root.add_child(scene)
@@ -242,6 +262,7 @@ func _test_game() -> void:
 	check(not scene.run.paused, "accept resumes")
 	test_lean(scene)
 	test_sliders(scene)
+	test_screen_sizes(scene)
 	test_turn_signal(scene)
 	scene.run.start(123, RouteRules.Route.DESERT_CANYON)
 	scene.run.spawn_vehicle(1, 0.0)

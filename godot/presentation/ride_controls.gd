@@ -24,6 +24,20 @@ var brake := 0.
 var _steering_id := FREE
 var _power_id := FREE
 var _travel := 0.
+var _power_offset := Vector2.ZERO
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+
+
+func _layout() -> void:
+	clear()
+	var size := get_viewport_rect().size
+	position.y = size.y - STEERING.end.y - 26.
+	_power_offset.x = size.x - POWER.end.x - 26.
+	queue_redraw()
 
 
 func clear() -> void:
@@ -47,9 +61,10 @@ func _press(id: int, point: Vector2, pressed: bool) -> void:
 	_release(id)
 	if not pressed:
 		return
-	if STEERING.has_point(point) and _steering_id == FREE:
+	var local := to_local(point)
+	if STEERING.has_point(local) and _steering_id == FREE:
 		_steering_id = id
-	elif POWER.has_point(point) and _power_id == FREE:
+	elif POWER.has_point(local - _power_offset) and _power_id == FREE:
 		_power_id = id
 	_drag(id, point)
 
@@ -71,11 +86,11 @@ func _release(id: int) -> void:
 
 func _drag(id: int, point: Vector2) -> void:
 	if id == _steering_id:
-		var offset := point.x - CENTER.x
+		var offset := to_local(point).x - CENTER.x
 		steer = signf(offset) * clampf(inverse_lerp(DEAD_ZONE, TURN, absf(offset)), 0., 1.)
 	elif id == _power_id:
 		# Leave a band of full throttle before the wheel starts to rise.
-		_travel = clampf(NEUTRAL.y - point.y, -BRAKE, LIFT_END)
+		_travel = clampf(NEUTRAL.y - to_local(point).y, -BRAKE, LIFT_END)
 		if absf(_travel) <= DEAD_ZONE:
 			_travel = 0.
 		throttle = clampf(inverse_lerp(DEAD_ZONE, GAS, _travel), 0., 1.)
@@ -107,6 +122,7 @@ func _draw() -> void:
 	draw_line(CENTER, knob, GOLD, 8.)
 	_thumb(knob, GOLD, _steering_id != FREE)
 
+	draw_set_transform(_power_offset)
 	draw_rect(POWER, INK)
 	var top := NEUTRAL + Vector2.UP * LIFT_END
 	draw_line(top, NEUTRAL + Vector2.DOWN * BRAKE, TRACK, 8.)
