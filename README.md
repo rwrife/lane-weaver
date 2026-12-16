@@ -10,7 +10,10 @@ Hold Up or W to accelerate to 216 km/h, release to coast back to cruising
 speed. Hold Down or S to wheelie, release to land. Lifting the front wheel
 does not bypass collisions. Tap left/right to steer on touchscreens; touch pause and
 mobile operation are not yet verified. The motorcycle, rider, cars and street
-textures are original, bundled assets; their generators are under `tools/art`.
+textures are original, bundled assets. `python tools/art/street.py` rebuilds
+the leaf clusters, road wear, aggregate and facades with NumPy and Pillow.
+The city assembles the branches, tree crowns and architectural details in
+shared instance buffers; the desktop export uses GPU-compressed street textures.
 Completed runs are saved locally and city personal bests are shown on
 the start and game-over screens. Choose **Run history** on either screen to
 review saved runs newest first, with their route, completion time (UTC),

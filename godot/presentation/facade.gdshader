@@ -13,13 +13,21 @@ void vertex() {
 
 void fragment() {
 	float across = abs(side.x) > .5 ? meters.z * -sign(side.x) : meters.x * sign(side.z);
-	vec2 uv = vec2(across/9.6, -meters.y/6.4);
+	float height = length(MODEL_MATRIX[1].xyz);
+	vec2 uv = vec2(across/9.6, (.5*height-meters.y)/6.4);
 	if (shop) {
 		uv = vec2(fract(across/14.+.50)*.5, -meters.y/7.4+.25) + step(vec2(.5),tint.gb)*.5;
 	}
 	vec3 sample_color = texture(atlas,uv).rgb;
 	ALBEDO = abs(side.y) > .5 ? vec3(.30,.30,.28) : sample_color*(shop ? vec3(tint.r) : tint.rgb);
 	float glass = smoothstep(.025,.12,sample_color.b-sample_color.r);
+	float band = fract(uv.y*2.);
+	float reveal = smoothstep(0.,.12,band) * (1.-smoothstep(.92,1.,band));
+	if (!shop) {
+		ALBEDO *= .79+.21*reveal;
+		float glint = pow(1.-abs(dot(NORMAL,VIEW)),3.);
+		ALBEDO += vec3(.055,.088,.12)*glass*glint;
+	}
 	ROUGHNESS = mix(.82,.26,glass);
 	METALLIC = .2*glass;
 }
