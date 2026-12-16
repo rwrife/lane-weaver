@@ -13,6 +13,7 @@ var cars: Array[Node3D] = []
 var preview := State.new()
 var wheels: Array[Node3D] = []
 var bank := 0.
+var bank_velocity := 0.
 var crash: Crash
 @onready var speed_fx := ColorRect.new()
 var shutter := ShaderMaterial.new()
@@ -45,6 +46,28 @@ func _ready() -> void:
 	present(preview,0.)
 
 
+func _lean(run: State, pace: float, delta: float) -> void:
+	if run.distance == 0.:
+		bank = 0.
+		bank_velocity = 0.
+		return
+	if run.paused or run.game_over:
+		return
+	var target: float
+	if run.city:
+		var turn := run.ride.heading / run.ride.MAX_HEADING
+		target = -turn * deg_to_rad(lerpf(31., 51., pace)) * (1. - .28 * run.wheelie)
+	else:
+		target = -clampf(run.motion.target_lane - run.motion.position, -1., 1.) * .49
+	# A damped roll gives a little follow-through as the rider changes sides.
+	var remaining := minf(delta, .35)
+	while remaining > 0.:
+		var step := minf(remaining, State.CITY_STEP)
+		bank_velocity += ((target - bank) * 576. - bank_velocity * 30.) * step
+		bank += bank_velocity * step
+		remaining -= step
+
+
 func present(state: State, delta: float) -> void:
 	var run := state if state.running else preview
 	if crash:
@@ -55,26 +78,27 @@ func present(state: State, delta: float) -> void:
 		crash = null
 		rider.show()
 	var x := run.player_x
-	if run.distance == 0.:
-		bank = 0.
-	if not run.paused and not run.game_over:
-		var target := run.ride.heading / run.ride.MAX_HEADING if run.city else clampf(run.motion.target_lane-run.motion.position,-1.,1.)
-		bank = lerpf(bank,-target*.49,1.-exp(-delta*16.))
+	var pace := clampf((run.speed_mps-18.)/(State.HIGH_LIMIT-18.),0.,1.)
+	_lean(run, pace, delta)
 	var rear := wheels[0].position
 	var pitch := smoothstep(0.,1.,run.wheelie) * .56
-	rider.basis = Basis(Vector3.BACK,bank) * Basis(Vector3.RIGHT,pitch)
-	rider.position = Vector3(x,0,0) + rear - rider.basis * rear
+	var yaw := Basis(Vector3.UP, -run.ride.heading) if run.city else Basis.IDENTITY
+	# Pitch about the turned rear axle; rolling the body must not steer the front wheel.
+	rider.basis = yaw * Basis(Vector3.RIGHT,pitch) * Basis(Vector3.BACK,bank)
+	# At deep lean the rear tyre rides on its rounded shoulder instead of its centre.
+	var shoulder := rear.y * .94 * cos(bank) + .11 * absf(sin(bank))
+	var axle_drop := rear.y - maxf(rear.y * cos(bank), shoulder)
+	rider.position = Vector3(x,-axle_drop,0) + yaw * rear - rider.basis * rear
 	for wheel in wheels:
 		wheel.rotation.x = fmod(-run.distance/.322,TAU)
 	street.scroll(run.distance)
-	var pace := clampf((run.speed_mps-18.)/(State.HIGH_LIMIT-18.),0.,1.)
 	speed_fx.visible = state.running and not run.paused and not run.game_over and pace > .08
 	shutter.set_shader_parameter("pace",pace)
 	camera.fov = lerpf(46.5,53.,pace)
-	var offset := .48 + pitch * 1.95
-	camera.position = Vector3(minf(x*.88+offset,6.57),2.24+.008*pace*sin(run.distance*.91)+pitch*.65,3.53+pitch*.58)
-	camera.look_at(Vector3(x*.95,.73+pitch*.54,-1.34),Vector3.UP)
-	camera.rotate_object_local(Vector3.BACK,bank*.13)
+	var offset := .48 + pitch * 1.95 + bank * (.25 + .15 * pace)
+	camera.position = Vector3(clampf(x*.92+offset,-6.57,6.57),2.24+.008*pace*sin(run.distance*.91)+pitch*.65,3.53+pitch*.58)
+	camera.look_at(Vector3(x*.95-bank*.32,.73+pitch*.54,-1.34),Vector3.UP)
+	camera.rotate_object_local(Vector3.BACK,bank*.07)
 	for i in range(cars.size()):
 		var vehicle := run.traffic[i]
 		cars[i].visible = vehicle.active and vehicle.distance > -4. and vehicle.distance < State.CITY_VIEW

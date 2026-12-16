@@ -6,12 +6,15 @@ at the start; over 150 seconds the gaps narrow and more rows have two cars,
 always leaving a lane to take. Press Enter to start or restart and Escape
 to pause. Hold Left/Right or A/D to steer anywhere across the road, including
 between cars and through open parking bays. Release to straighten on your
-new line without snapping to a lane. Steering always keeps you facing forward.
+new line without snapping to a lane. Steering always keeps you facing forward;
+the bike leans farther at speed while the chase camera stays mostly level.
 A run starts at 94 km/h. Hold Up or W to accelerate to 216 km/h, Space to
 brake, or release both to coast back to cruising speed. The minimum rises
-from 72 to 151 km/h over the first 150 seconds. Hold Down or S to wheelie;
+from 72 to 151 km/h over the first 150 seconds. **MIN** and the white mark on
+the speed bar show the current minimum. Hold Down or S to wheelie;
 release or brake to land. Lifting the front wheel does not bypass collisions.
-Hold the left or right side to steer on touchscreens; touch pause and
+On touchscreens, hold the left or right side to steer and use a second finger
+on **BRAKE** or **GAS** in the bottom corners. Touch pause and
 mobile operation are not yet verified. The motorcycle, rider, cars and street
 textures are original, bundled assets. `python tools/art/street.py` rebuilds
 the leaf clusters, road wear, aggregate and facades with NumPy and Pillow.
