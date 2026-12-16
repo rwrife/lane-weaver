@@ -50,6 +50,41 @@ func _initialize() -> void:
 	for i in range(RunState.VEHICLE_COUNT):
 		check(run.spawn_vehicle(0), "pool should have a free slot")
 	check(not run.spawn_vehicle(0), "full pool rejects additional vehicle")
+	run.start(7, RouteRules.Route.COASTAL_METROPOLIS)
+	var opening_count := 0
+	for vehicle in run.vehicles:
+		if vehicle.active:
+			opening_count += 1
+			check(vehicle.lane != 1 or vehicle.distance >= 38.0, "city opening gives the rider a clear lane")
+	check(opening_count >= 5, "city street is occupied from the start")
+	var early := 0
+	var late := 0
+	for second in range(165):
+		for frame in range(60):
+			var nearest := INF
+			var lanes := []
+			for vehicle in run.vehicles:
+				if vehicle.active and vehicle.distance > -4 and vehicle.distance < nearest:
+					nearest = vehicle.distance
+			for vehicle in run.vehicles:
+				if vehicle.active and absf(vehicle.distance - nearest) < 0.01:
+					lanes.append(vehicle.lane)
+			check(lanes.size() <= 2, "each city row leaves an escape lane")
+			if nearest < 18.0 and lanes.has(run.motion.target_lane):
+				for lane in range(3):
+					if not lanes.has(lane):
+						run.shift(signi(lane - run.motion.target_lane))
+						break
+			run.tick(1.0 / 60.0)
+		var count := 0
+		for vehicle in run.vehicles:
+			count += int(vehicle.active)
+		if second < 15:
+			early += count
+		elif second >= 150:
+			late += count
+	check(not run.game_over and run.elapsed > 164, "city remains traversable at maximum density")
+	check(late > early * 1.5, "late city traffic is materially denser than the opening")
 	if failures == 0:
 		print("Godot run-state tests passed")
 	quit(1 if failures else 0)
