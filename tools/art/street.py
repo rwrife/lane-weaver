@@ -4,7 +4,7 @@ import random
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 OUT = Path(__file__).resolve().parents[2] / "godot" / "art"
 rng = random.Random(671)
@@ -109,34 +109,57 @@ def shop():
 
 
 def tree():
-    im=Image.new("RGBA",(640,768))
-    d=ImageDraw.Draw(im)
-    clusters=[]
-
-    def branch(x,y,a,length,width,depth):
-        b=a+rng.uniform(-.17,.17)
-        ex=x+math.sin(b)*length; ey=y-math.cos(b)*length
-        d.line((x,y,ex,ey),fill=(76,70,55,255),width=max(1,int(width)))
-        d.line((x-width*.23,y,ex-width*.23,ey),fill=(113,102,78,255),width=max(1,int(width*.19)))
-        if depth <= 3:
-            clusters.append((ex,ey,rng.uniform(14,32)))
-        if depth:
-            for side in (-1,1):
-                branch(ex,ey,b+side*rng.uniform(.31,.77),length*rng.uniform(.62,.82),width*.65,depth-1)
-    branch(313,767,-.03,179,25,7)
-    branch(315,630,.35,136,18,6)
-    for x,y,r in sorted(clusters,key=lambda c:(c[1]*.14-c[0]*.32+rng.uniform(-45,45))):
-        shade=rng.randrange(-25,22)
-        for _ in range(130):
-            a=rng.uniform(0,TAU); rad=r*math.sqrt(rng.random())
-            px=x+rad*math.cos(a); py=y+.80*rad*math.sin(a)
-            sun=shade+int((-math.sin(a)-math.cos(a))*.34*rad)+rng.randrange(-14,15)
-            c=(max(20,73+sun),max(29,94+sun),max(12,46+sun//2),255)
-            d.ellipse((px,py,px+rng.uniform(2,7),py+rng.uniform(2,6)),fill=c)
-    im.save(OUT/"elm.png",optimize=True)
+    """A single leafy bough, layered in 3D around the branching trunk."""
+    im = Image.new("RGBA", (512, 512))
+    d = ImageDraw.Draw(im)
+    for _ in range(68):
+        a = rng.random() * math.tau
+        radius = 189 * math.sqrt(rng.random())
+        x, y = 256 + math.cos(a)*radius, 244 + math.sin(a)*radius*.90
+        d.line((256, 368, (x+256)/2, (y+402)/2, x, y), (74, 63, 37), width=2)
+        shade = rng.uniform(-24, 22) + (248-y)*.105
+        for _ in range(135):
+            b = rng.random()*math.tau
+            r = rng.uniform(9, 58)
+            u, v = x+r*math.cos(b), y+r*math.sin(b)
+            light = round(shade + (y-v)*.53 + rng.gauss(0, 14))
+            color = (max(24, 97+light), max(37, 130+light), max(18, 52+light//2))
+            length = rng.uniform(3, 9)
+            dx, dy = math.cos(b)*length, math.sin(b)*length
+            d.polygon([(u-dx, v-dy), (u+.53*dy, v-.53*dx),
+                       (u+dx, v+dy), (u-.43*dy, v+.43*dx)], color)
+    im.save(OUT/"elm.png", optimize=True)
 
 
-TAU=math.tau
+def repairs():
+    """32 m of patched tarmac, scored joints, tar seams and tire deposits."""
+    im = Image.new("L", (1024, 2048), 160)
+    d = ImageDraw.Draw(im)
+    for _ in range(15):
+        x, y = rng.randint(52, 850), rng.randint(75, 1740)
+        rect = (x, y, x+rng.randint(36, 113), y+rng.randint(57, 235))
+        d.rounded_rectangle(rect, 4, fill=rng.randint(115, 155), outline=88, width=2)
+    for _ in range(37):
+        x, y = rng.randint(62, 940), rng.randrange(2048)
+        a = rng.random()*math.tau
+        for _ in range(rng.randint(5, 42)):
+            a += rng.uniform(-.61, .61)
+            nx, ny = x+math.cos(a)*rng.uniform(3, 15), y+math.sin(a)*rng.uniform(4, 20)
+            d.line((x, y, nx, ny), fill=rng.randint(47, 109), width=rng.choice([1, 2, 2, 3]))
+            if rng.random() < .2:
+                d.line((x, y, x+math.sin(a)*19, y-math.cos(a)*19), fill=94)
+            x, y = nx, ny
+    for lane in (-1, 0, 1):
+        y = rng.randrange(150, 1380)
+        for side in (-1, 1):
+            for offset in [-5, -2, 0, 2, 5]:
+                x = 512 + 205*lane + 49*side + offset
+                for j in range(450):
+                    u = x + (j/94)**2
+                    d.line((u, y+j, u+1, y+j), fill=round(160-rng.uniform(22, 67)*math.sin(j*math.pi/450)))
+    im.filter(ImageFilter.GaussianBlur(.57)).save(OUT/"repairs.png", optimize=True)
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     street()
@@ -144,3 +167,4 @@ if __name__ == "__main__":
         facade(style)
     shop()
     tree()
+    repairs()
