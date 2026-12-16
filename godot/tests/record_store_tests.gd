@@ -12,7 +12,8 @@ func check(condition: bool, message: String) -> void:
 
 func _initialize() -> void:
 	var path := "user://record-test-%d.json" % OS.get_process_id()
-	if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".tmp"):
+	var backup_path := path + ".backup"
+	if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".tmp") or FileAccess.file_exists(backup_path):
 		push_error("Record test path already exists")
 		quit(1)
 		return
@@ -34,11 +35,26 @@ func _initialize() -> void:
 	check(store.summarize("Coastal Metropolis").value.runCount == 0, "summary excludes other routes")
 	var exported: Dictionary = Store.encode(book)
 	check(exported.ok and Store.decode(exported.value).ok, "export round trip")
+	var saved_export: Dictionary = store.export_text()
+	check(saved_export.ok and Store.decode(saved_export.value).value.runs.size() == 3, "export saved records")
+	check(not store.restore_file(backup_path).ok and store.load_book().value.runs[0].score == 300, "missing backup preserves records")
+	var backup := FileAccess.open(backup_path, FileAccess.WRITE)
+	backup.store_string(saved_export.value)
+	backup.close()
 	var tampered: String = exported.value.replace("300", "900")
 	check(not Store.decode(tampered).ok, "reject tampering")
 	check(not store.restore(tampered).ok and store.load_book().value.runs[0].score == 300, "bad restore preserves saved records")
 	book.runs[0].score = 400
 	check(store.save_book(book).ok and store.load_book().value.runs[0].score == 400, "replace existing records")
+	check(store.restore_file(backup_path).ok and store.load_book().value.runs[0].score == 300, "restore valid backup file")
+	backup = FileAccess.open(backup_path, FileAccess.WRITE)
+	backup.store_string(tampered)
+	backup.close()
+	check(not store.restore_file(backup_path).ok and store.load_book().value.runs[0].score == 300, "corrupt backup preserves records")
+	backup = FileAccess.open(backup_path, FileAccess.WRITE)
+	backup.store_string("x".repeat(Store.MAX_BYTES + 1))
+	backup.close()
+	check(not store.restore_file(backup_path).ok and store.load_book().value.runs[0].score == 300, "oversized backup preserves records")
 	check(store.restore(exported.value).ok and store.load_book().value.runs[0].score == 300, "restore valid export")
 	check(not Store.decode("{}").ok, "reject malformed envelope")
 	check(not Store.decode("x".repeat(Store.MAX_BYTES + 1)).ok, "reject oversized input")
@@ -50,10 +66,12 @@ func _initialize() -> void:
 	corrupt.store_string("invalid records")
 	corrupt.close()
 	check(not store.summarize("Desert Canyon").ok, "summary surfaces invalid record data")
+	check(not store.export_text().ok, "export surfaces invalid record data")
 	var bad_path_store := Store.new("user://missing-record-dir-%d/records.json" % OS.get_process_id())
 	book.runs[0].score = 1
 	check(not bad_path_store.save_book(book).ok, "surface write failure")
 	check(store.reset().ok and store.load_book().value.runs.is_empty(), "reset removes records")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(backup_path))
 	if FileAccess.file_exists(path + ".tmp"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ".tmp"))
 	if failures == 0:
