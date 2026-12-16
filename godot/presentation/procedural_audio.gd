@@ -3,6 +3,23 @@ extends RefCounted
 const SAMPLE_RATE := 22050
 
 
+static func impact() -> AudioStreamWAV:
+	var count := roundi(1.35 * SAMPLE_RATE)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9134
+	var rumble := 0.
+	for i in range(count):
+		var t := float(i) / SAMPLE_RATE
+		var noise := rng.randf_range(-1.,1.)
+		rumble = lerpf(rumble,noise,.076)
+		var thump := sin(TAU * (41.*t + 5.*(1.-exp(-t*20.))))
+		var sample := (thump*.31+rumble*1.22)*exp(-t*4.5)+noise*.38*exp(-t*21.)
+		data.encode_s16(i*2,roundi(clampf(sample,-1.,1.)*25000.))
+	return _stream(data,count,false)
+
+
 static func tone(frequency: float, seconds: float, noise_mix: float) -> AudioStreamWAV:
 	var count := roundi(SAMPLE_RATE * seconds)
 	var data := PackedByteArray()

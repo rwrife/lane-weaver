@@ -32,6 +32,7 @@ func _process(delta: float) -> void:
 	$Chase.present(run,delta)
 	if not was_game_over and run.game_over:
 		_save_run()
+	if run.game_over and not history.visible and not $Chase.showing_crash():
 		records_button.show()
 	queue_redraw()
 
@@ -122,7 +123,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _draw() -> void:
 	var ink := Color(.045,.065,.078,.90)
 	var gold := Color("f5ba66")
-	if not run.running or run.game_over:
+	if $Chase.showing_crash():
+		draw_rect(Rect2(26,26,288,46),ink)
+		label("Enter or tap to ride again",43,56,18)
+	elif not run.running or run.game_over:
 		draw_rect(Rect2(32,178,432,263),ink)
 		draw_rect(Rect2(32,178,5,263),gold)
 		label("COASTAL METROPOLIS   /   CITY RUN",56,217,17)
