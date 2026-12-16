@@ -1,10 +1,13 @@
 # Lane Weaver
 
-**Migration in progress:** Open `project.godot` with Godot 4.4.1 to try the
-preliminary Desert Canyon run. Press Enter to start or restart, arrows to steer,
+**Migration in progress:** Open `project.godot` with Godot 4.4.1 to ride
+Coastal Metropolis from an elevated 3D chase camera. Moving traffic is present
+at the start; over 150 seconds the gaps narrow and more rows have two cars,
+always leaving a lane to take. Press Enter to start or restart, arrows to steer,
 and Escape to pause. Tap left/right to steer on touchscreens; touch pause and
-mobile operation are not yet verified. Visual presentation is provisional.
-Completed runs are saved locally and Desert Canyon personal bests are shown on
+mobile operation are not yet verified. The motorcycle, rider, cars and street
+textures are original, bundled assets; their generators are under `tools/art`.
+Completed runs are saved locally and city personal bests are shown on
 the start and game-over screens. Choose **Run history** on either screen to
 review saved runs newest first, with their route, completion time (UTC),
 distance, clean chain and score. The record store supports exporting validated

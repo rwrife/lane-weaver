@@ -5,9 +5,7 @@ const RouteRules = preload("res://godot/core/route_rules.gd")
 const RecordStore = preload("res://godot/core/record_store.gd")
 const RunHistory = preload("res://godot/presentation/run_history.gd")
 const WIDTH := 1280.0
-const HEIGHT := 720.0
-const HORIZON := 215.0
-const PLAYER_Y := 640.0
+const CITY_NAME := "Coastal Metropolis"
 
 var run := RunState.new()
 var records := RecordStore.new()
@@ -30,6 +28,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var was_game_over: bool = run.game_over
 	run.tick(delta)
+	$Chase.present(run,delta)
 	if not was_game_over and run.game_over:
 		_save_run()
 		records_button.show()
@@ -46,7 +45,7 @@ func _save_run() -> void:
 		_record_failed("Record history is full.")
 		return
 	book.runs.append({
-		"route": "Desert Canyon",
+		"route": CITY_NAME,
 		"distanceMeters": int(run.distance),
 		"cleanPassChain": run.score.best_clean_pass_chain,
 		"score": run.score.score,
@@ -61,7 +60,7 @@ func _save_run() -> void:
 
 
 func _refresh_records() -> void:
-	var result: Dictionary = records.summarize("Desert Canyon")
+	var result: Dictionary = records.summarize(CITY_NAME)
 	if not result.ok:
 		record_summary = "RECORDS UNAVAILABLE"
 		record_error = "Records unavailable: " + result.error
@@ -92,7 +91,9 @@ func _close_history() -> void:
 
 func _start_run() -> void:
 	records_button.hide()
-	run.start(randi(), RouteRules.Route.DESERT_CANYON)
+	run.start(randi(), RouteRules.Route.COASTAL_METROPOLIS)
+	$Chase.rider.rotation.z = 0.
+	$Chase.present(run,0.)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -119,43 +120,25 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, WIDTH, HEIGHT), Color("eabf85"))
-	draw_rect(Rect2(0, HORIZON, WIDTH, HEIGHT - HORIZON), Color("b96f43"))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(520, HORIZON), Vector2(760, HORIZON),
-		Vector2(1160, HEIGHT), Vector2(120, HEIGHT)
-	]), Color("333a42"))
-	for lane in [-1, 1]:
-		draw_line(Vector2(WIDTH * 0.5 + lane * 40, HORIZON),
-			Vector2(WIDTH * 0.5 + lane * 173, HEIGHT), Color("e1d8b8"), 4.0)
-	if run.running:
-		for vehicle in run.vehicles:
-			if not vehicle.active or vehicle.distance < -4.0 or vehicle.distance > 75.0:
-				continue
-			var perspective: float = clampf(1.0 - vehicle.distance / 75.0, 0.0, 1.0)
-			var y := lerpf(HORIZON, PLAYER_Y, perspective)
-			var lane_spacing := lerpf(40.0, 170.0, perspective)
-			var vehicle_size := Vector2(lerpf(12.0, 68.0, perspective), lerpf(12.0, 92.0, perspective))
-			var x: float = WIDTH * 0.5 + (vehicle.lane - 1) * lane_spacing
-			draw_rect(Rect2(Vector2(x - vehicle_size.x * 0.5, y - vehicle_size.y), vehicle_size), Color("c2473b"))
-		var player_x: float = WIDTH * 0.5 + (run.motion.position - 1.0) * 170.0
-		draw_rect(Rect2(player_x - 17.0, PLAYER_Y - 70.0, 34.0, 70.0), Color("6ce0d4"))
-		draw_rect(Rect2(18, 18, 610, 50), Color("242b33"))
-		label("DISTANCE  %d m     SCORE  %d    x%d" % [int(run.distance), run.score.score, run.score.multiplier], 32, 54, 28)
-	if not run.running:
-		label("LANE WEAVER", 470, 310, 48)
-		label("Press Enter or tap to ride", 435, 365, 26)
-	elif run.game_over:
-		label("RUN OVER", 500, 300, 48)
-		label("Press Enter or tap to ride again", 400, 355, 26)
-	elif run.paused:
-		label("PAUSED", 535, 300, 48)
-		label("Press Escape or Enter to resume", 410, 355, 26)
-	else:
-		label("ARROWS: STEER     ESC: PAUSE", 430, 690, 20)
+	var ink := Color(.045,.065,.078,.90)
+	var gold := Color("f5ba66")
 	if not run.running or run.game_over:
-		draw_rect(Rect2(100, 415, 1080, 48), Color("242b33"))
-		draw_string(font, Vector2(115, 446), record_summary, HORIZONTAL_ALIGNMENT_CENTER, 1050, 20, Color.WHITE)
+		draw_rect(Rect2(32,178,432,263),ink)
+		draw_rect(Rect2(32,178,5,263),gold)
+		label("COASTAL METROPOLIS   /   CITY RUN",56,217,17)
+		label("RUN OVER" if run.game_over else "LANE WEAVER",56,276,43)
+		label("Press Enter or tap to ride again" if run.game_over else "Press Enter or tap to ride",56,319,20)
+		draw_string(font, Vector2(56,350),record_summary,HORIZONTAL_ALIGNMENT_LEFT,395,14,Color.WHITE)
+	elif run.paused:
+		draw_rect(Rect2(32,200,380,116),ink)
+		label("PAUSED",56,250,34)
+		label("Escape or Enter to resume",56,290,20)
+	else:
+		draw_rect(Rect2(26,26,252,89),ink)
+		draw_rect(Rect2(26,26,4,89),gold)
+		label("CITY RUN    /    %d m" % int(run.distance),43,54,17)
+		label("%d" % roundi(run.speed_mps*3.6),42,98,36)
+		label("km/h     %d pts" % run.score.score,121,94,17)
 	if not record_error.is_empty():
 		draw_rect(Rect2(18, 75, 1244, 40), Color("242b33"))
 		label(record_error, 32, 103, 18)

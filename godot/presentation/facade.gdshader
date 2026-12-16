@@ -1,0 +1,25 @@
+shader_type spatial;
+uniform sampler2D atlas : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform bool shop = false;
+varying vec3 meters;
+varying vec3 side;
+varying vec4 tint;
+
+void vertex() {
+	meters = VERTEX * vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
+	side = NORMAL;
+	tint = COLOR;
+}
+
+void fragment() {
+	float across = abs(side.x) > .5 ? meters.z * -sign(side.x) : meters.x * sign(side.z);
+	vec2 uv = vec2(across/9.6, -meters.y/6.4);
+	if (shop) {
+		uv = vec2(fract(across/14.+.50)*.5, -meters.y/7.4+.25) + step(vec2(.5),tint.gb)*.5;
+	}
+	vec3 sample_color = texture(atlas,uv).rgb;
+	ALBEDO = abs(side.y) > .5 ? vec3(.30,.30,.28) : sample_color*(shop ? vec3(tint.r) : tint.rgb);
+	float glass = smoothstep(.025,.12,sample_color.b-sample_color.r);
+	ROUGHNESS = mix(.82,.26,glass);
+	METALLIC = .2*glass;
+}
