@@ -17,6 +17,7 @@ var blocks: Array[Node3D] = []
 
 func _ready() -> void:
 	rng.seed = 19084
+	var renderer := RenderingServer.get_current_rendering_method()
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color("064582")
 	sky_mat.sky_horizon_color = Color("a1bacd")
@@ -34,7 +35,7 @@ func _ready() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = .86
-	env.ssao_enabled = true
+	env.ssao_enabled = renderer == "forward_plus"
 	env.ssao_radius = .85
 	env.ssao_intensity = 1.65
 	env.fog_enabled = true
@@ -47,7 +48,8 @@ func _ready() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-51, -38, 0)
 	sun.light_color = Color("fff0da")
-	sun.light_energy = 1.02
+	# The web renderer lights in sRGB, without Forward+ tone mapping.
+	sun.light_energy = .72 if renderer == "gl_compatibility" else 1.02
 	sun.shadow_enabled = true
 	sun.shadow_opacity = .94
 	sun.shadow_blur = 1.5

@@ -1,5 +1,11 @@
 # Lane Weaver
 
+**[Play Lane Weaver in your browser](https://rwrife.github.io/lane-weaver/)**
+
+Use a WebGL 2 browser with hardware acceleration. Press **Enter** or tap to
+start. Steer with **A/D**, accelerate with **W**, brake with **Space** and
+wheelie with **S**. Browser records stay in that browser's site storage.
+
 **Migration in progress:** Open `project.godot` with Godot 4.4.1 to ride
 Coastal Metropolis from an elevated 3D chase camera. Moving traffic is present
 at the start; over 150 seconds the gaps narrow and more rows have two cars,
@@ -41,6 +47,28 @@ release workflow does not export the Godot project. Run headless checks with
 The Godot Windows debug export gate produces a CI artifact, not a release.
 Its executable currently uses the default icon; platform icon wiring and Godot
 release automation remain outstanding.
+
+## Web build
+
+Install Git LFS and Godot 4.4.1 with the matching export templates. From
+the repository root, create an empty `web-build` directory beside the
+checkout, then run:
+
+```sh
+git lfs pull
+godot --headless --editor --import
+godot --headless --export-release Web ../web-build/index.html
+python -m http.server 8000 --directory ../web-build
+```
+
+Open `http://localhost:8000/` rather than opening the HTML file directly.
+The Web preset uses the Compatibility renderer and single-threaded WebAssembly
+so GitHub Pages can serve it without special headers. To publish an update,
+copy the generated `index.*` files to the root of the `gh-pages` branch,
+keeping `.nojekyll` and the license notices, then commit and push that branch.
+Merging source changes into `main` alone does not redeploy the game.
+
+## Original Unity plan (historical)
 
 Offline arcade motorcycle traffic-dodger for players who want short, replayable highway runs on Windows, phones, and tablets. Weave through traffic at rising speeds on original desert, tunnel, and city roads; beat your own distance and clean-pass records.
 
