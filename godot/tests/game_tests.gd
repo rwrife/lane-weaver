@@ -52,6 +52,21 @@ func _test_game() -> void:
 		is_equal_approx(chase.cars[0].position.x,(first.lane-1)*scene.run.LANE_WIDTH), "traffic models follow collision positions")
 	check(chase.rider.position.x < 0 and chase.rider.rotation.z > 0 and not is_zero_approx(chase.wheels[0].rotation.x),
 		"bike moves, banks and rolls with the simulation")
+	scene._start_run()
+	Input.action_press("ui_up")
+	Input.action_press("ui_down")
+	scene._process(.5)
+	Input.action_release("ui_up")
+	Input.action_release("ui_down")
+	check(chase.wheels[1].global_position.y > .9 and is_equal_approx(chase.wheels[0].global_position.y,.322) \
+		and scene.run.speed_mps > 30., "wheelie pivots around the rear axle while accelerating")
+	scene._process(.4)
+	check(is_equal_approx(chase.wheels[1].global_position.y, chase.wheels[0].global_position.y),
+		"both tires return to the road")
+	var parked = scene.run.traffic[scene.run.VEHICLE_COUNT]
+	var parked_model = chase.cars[scene.run.VEHICLE_COUNT]
+	check(parked_model.visible and is_equal_approx(parked_model.position.z,scene.run.distance-parked.bay) \
+		and is_equal_approx(parked_model.position.x,scene.run.lane_x(-1)), "parking collisions match the model")
 	scene._unhandled_input(action("ui_cancel"))
 	check(scene.run.paused, "cancel pauses")
 	scene._unhandled_input(action("ui_accept"))

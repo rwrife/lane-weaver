@@ -1,6 +1,6 @@
 extends Node3D
 
-const LENGTH := 288.0
+const LENGTH := preload("res://godot/core/run_state.gd").BLOCK_LENGTH
 const Facade = preload("res://godot/presentation/facade.gdshader")
 const TEXTURES := [preload("res://godot/art/facade0.jpg"), preload("res://godot/art/facade1.jpg"),
 	preload("res://godot/art/facade2.jpg"), preload("res://godot/art/shops.jpg")]
@@ -174,17 +174,6 @@ func _build_block() -> void:
 			_part("trim",wall,h+4.19,z-2.,width*.47,.88,depth*.40,metal)
 			var tower := rng.randf_range(18.,52.)
 			_part(rng.randi_range(0,2),s*rng.randf_range(33.,49.),tower*.5,z+4.,15.,tower,15.,tint)
-	# Curbside traffic is outside the three playable lanes.
-	for kind in [Sedan,Estate]:
-		var source: Node = kind.instantiate()
-		var mesh_node := source.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
-		var mesh: Mesh = mesh_node.mesh
-		var key := "parked_%s" % pieces.size()
-		pieces[key] = mesh
-		for s in [-1,1]:
-			for i in range(7):
-				_part(key,s*6.32,0,-12.-i*41.-(9. if kind == Estate else 0.),1,1,1,Color.WHITE)
-		source.free()
 
 
 static func make_car(i: int) -> Node3D:

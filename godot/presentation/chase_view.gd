@@ -11,6 +11,7 @@ var rider: Node3D
 var cars: Array[Node3D] = []
 var preview := State.new()
 var wheels: Array[Node3D] = []
+var bank := 0.
 @onready var speed_fx := ColorRect.new()
 var shutter := ShaderMaterial.new()
 
@@ -34,7 +35,7 @@ func _ready() -> void:
 	camera.far = 245.
 	camera.current = true
 	add_child(camera)
-	for i in range(State.VEHICLE_COUNT):
+	for i in range(preview.traffic.size()):
 		var car := Street.make_car(i)
 		add_child(car)
 		cars.append(car)
@@ -44,23 +45,28 @@ func _ready() -> void:
 
 func present(state: State, delta: float) -> void:
 	var run := state if state.running else preview
-	var x := (run.motion.position - 1.) * State.LANE_WIDTH
-	rider.position.x = x
+	var x := State.lane_x(run.motion.position)
+	if run.distance == 0.:
+		bank = 0.
 	if not run.paused and not run.game_over:
 		var target := clampf(run.motion.target_lane-run.motion.position,-1.,1.)
-		rider.rotation.z = lerpf(rider.rotation.z,-target*.49,1.-exp(-delta*16.))
+		bank = lerpf(bank,-target*.49,1.-exp(-delta*16.))
+	var rear := wheels[0].position
+	var pitch := smoothstep(0.,1.,run.wheelie) * .56
+	rider.basis = Basis(Vector3.BACK,bank) * Basis(Vector3.RIGHT,pitch)
+	rider.position = Vector3(x,0,0) + rear - rider.basis * rear
 	for wheel in wheels:
 		wheel.rotation.x = fmod(-run.distance/.322,TAU)
 	street.scroll(run.distance)
-	var pace := clampf((run.speed_mps-18.)/24.,0.,1.)
+	var pace := clampf((run.speed_mps-18.)/(State.HIGH_LIMIT-18.),0.,1.)
 	speed_fx.visible = state.running and not run.paused and not run.game_over and pace > .08
 	shutter.set_shader_parameter("pace",pace)
 	camera.fov = lerpf(46.5,53.,pace)
-	camera.position = Vector3(x*.8+.56,2.18+.008*pace*sin(run.distance*.91),3.46)
-	camera.look_at(Vector3(x*.97,.73,-1.34),Vector3.UP)
-	camera.rotate_object_local(Vector3.BACK,rider.rotation.z*.13)
+	camera.position = Vector3(x*.78+.48,2.18+.008*pace*sin(run.distance*.91)+pitch*.85,3.46+pitch*.8)
+	camera.look_at(Vector3(x*.95,.73+pitch*.49,-1.34),Vector3.UP)
+	camera.rotate_object_local(Vector3.BACK,bank*.13)
 	for i in range(cars.size()):
-		var vehicle := run.vehicles[i]
-		cars[i].visible = vehicle.active
+		var vehicle := run.traffic[i]
+		cars[i].visible = vehicle.active and vehicle.distance > -4. and vehicle.distance < State.CITY_VIEW
 		if vehicle.active:
-			cars[i].position = Vector3((vehicle.lane-1)*State.LANE_WIDTH,0,-vehicle.distance)
+			cars[i].position = Vector3(State.lane_x(vehicle.lane),0,-vehicle.distance)

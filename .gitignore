@@ -1,3 +1,5 @@
+.worktrees/
+
 # Unity (generated)
 .godot/
 /[Ll]ibrary/
