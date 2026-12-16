@@ -14,13 +14,17 @@ textures are original, bundled assets. `python tools/art/street.py` rebuilds
 the leaf clusters, road wear, aggregate and facades with NumPy and Pillow.
 The city assembles the branches, tree crowns and architectural details in
 shared instance buffers; the desktop export uses GPU-compressed street textures.
+`python tools/art/vehicles.py` regenerates the traffic, breakaway motorcycle and
+articulated rider. On impact the score locks immediately while an explosion,
+loose bike parts and the thrown rider play out in moving traffic. Enter or
+tap restarts even during the crash; results and history appear afterward.
 Completed runs are saved locally and city personal bests are shown on
 the start and game-over screens. Choose **Run history** on either screen to
 review saved runs newest first, with their route, completion time (UTC),
 distance, clean chain and score. The record store supports exporting validated
 text and restoring a validated backup file, but import/export and reset
 controls are not yet available. Unity draft saves are
-not automatically imported. Settings storage, route palettes and procedural
+not automatically imported. Settings storage, route palettes and route
 audio are not yet connected to the scene. Route selection,
 accessibility and mobile exports remain unported. The Unity scaffold and draft
 work remain for reference, and its legacy

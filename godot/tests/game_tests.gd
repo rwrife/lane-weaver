@@ -92,10 +92,27 @@ func _test_game() -> void:
 		"saved run updates visible personal bests")
 	scene._process(0.0)
 	check(scene.records.load_book().value.runs.size() == 1, "completed run is saved only once")
+	check(chase.showing_crash() and not chase.rider.visible and not scene.records_button.visible,
+		"impact swaps the riding model for the crash before showing results")
 	scene._unhandled_input(action("ui_accept"))
-	scene.run.spawn_vehicle(1, 0.0)
+	check(chase.crash == null and chase.rider.visible, "instant retry clears the impact scene")
+	scene.run.start(30,RouteRules.Route.COASTAL_METROPOLIS)
+	scene.run.spawn_vehicle(1, 2.98)
 	scene._process(0.0)
 	check(scene.records.load_book().value.runs.size() == 2, "subsequent run is saved")
+	var crash = chase.crash
+	var bounced := false
+	for frame in range(215):
+		await physics_frame
+		if frame == 30:
+			check(crash.torso.position.y > 1.5 and crash.torso.position.z < -2., "rider flies up and forward")
+			check(crash.get_node("FrontWheel").position.distance_to(crash.get_node("RearWheel").position) > 2.,
+				"wheels separate from the frame")
+		if crash.deflected and crash.torso.position.y > .85:
+			bounced = true
+	check(bounced, "a moving car deflects the fallen rider back up")
+	check(not chase.showing_crash() and scene.run.distance == 0. and scene.records.load_book().value.runs.size() == 2,
+		"traffic continues without advancing the score or writing duplicate records")
 	check(scene.records_button.visible, "history can be opened after a run")
 	scene.records_button.pressed.emit()
 	var recent: TreeItem = scene.history.entries.get_root().get_first_child()
