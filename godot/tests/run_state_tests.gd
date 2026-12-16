@@ -73,9 +73,30 @@ func test_split_row() -> void:
 		check(run.game_over and run.score.crashed, "cutting back while alongside clips the car")
 
 
+func test_divider_camping() -> void:
+	var run := RunState.new()
+	for seed_value in [7, 30, 123, 955]:
+		for side in [-1., 1.]:
+			for throttle in [0., 1.]:
+				var impact := -1.
+				for fps in [30, 60, 120]:
+					run.start(seed_value, RouteRules.Route.COASTAL_METROPOLIS)
+					run.ride.x = side * RunState.LANE_WIDTH * .5
+					for frame in range(90 * fps):
+						run.tick(1. / fps, throttle)
+						if run.game_over:
+							break
+					check(run.game_over and run.score.crashed and run.elapsed > 2.,
+						"a fixed divider is not safe forever (seed %d, side %d)" % [seed_value, side])
+					if impact >= 0.:
+						check(absf(impact - run.elapsed) < .01, "seeded merges are stable across frame rates")
+					impact = run.elapsed
+
+
 func _initialize() -> void:
 	test_city_controls()
 	test_split_row()
+	test_divider_camping()
 	var run := RunState.new()
 	run.start(123, RouteRules.Route.DESERT_CANYON)
 	run.shift(-1)
@@ -134,6 +155,7 @@ func test_dense_traffic(throttle: bool, brake: bool) -> void:
 	var late := 0
 	var target_x := 0.
 	var previous_nearest := 0.
+	var saw_signal := false
 	for second in range(165):
 		for frame in range(60):
 			var nearest := INF
@@ -141,14 +163,20 @@ func test_dense_traffic(throttle: bool, brake: bool) -> void:
 			for vehicle in run.vehicles:
 				if vehicle.active and vehicle.distance > -4 and vehicle.distance < nearest:
 					nearest = vehicle.distance
-			for vehicle in run.vehicles:
-				if vehicle.active and absf(vehicle.distance - nearest) < 0.01:
-					lanes.append(vehicle.lane)
-			check(lanes.size() <= 2, "each city row leaves an escape lane")
-			# Alternate the two gaps after clearing each row using steering input only.
+			# Alternate gaps unless a visible signal or moving car closes one.
 			if nearest > previous_nearest:
 				target_x = 1.6 if target_x <= 0. else -1.6
 			previous_nearest = nearest
+			for vehicle in run.vehicles:
+				if vehicle.active and absf(vehicle.distance - nearest) < 0.01:
+					if vehicle.change_time >= 0.:
+						target_x = 1.6 if mini(vehicle.change.from_lane, vehicle.change.to_lane) == 0 else -1.6
+						saw_signal = true
+					if not lanes.is_empty():
+						check(absf(lanes[0] - vehicle.lane) * RunState.LANE_WIDTH > 1.86,
+							"cars stay separated through a lane change")
+					lanes.append(vehicle.lane)
+			check(lanes.size() <= 2, "each city row leaves an escape lane")
 			var steer := clampf((target_x - run.player_x) / (run.speed_mps * .02), -1., 1.)
 			run.tick(1. / 60., float(throttle), 0., steer, float(brake))
 			if run.game_over:
@@ -164,5 +192,6 @@ func test_dense_traffic(throttle: bool, brake: bool) -> void:
 		elif second >= 150:
 			late += count
 	check(not run.game_over and run.elapsed > 164, "city remains traversable at maximum density")
+	check(saw_signal, "the rider encountered signalling cars")
 	check(run.speed_mps == (RunState.HIGH_LIMIT if throttle else RunState.CRUISE_LIMIT), "speed stays in tier")
 	check(late > early * 1.5, "late city traffic is materially denser than the opening")

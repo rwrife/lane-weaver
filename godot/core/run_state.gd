@@ -14,21 +14,39 @@ const HIGH_LIMIT := Rules.CityMotion.TOP_SPEED
 const CITY_STEP := 1. / 120.
 # Car body (0.93 m) and bike (0.37 m) half-widths leave room to split a row.
 const CITY_CONTACT := 1.30
+const SIGNAL_SECONDS := .8
+const CHANGE_SECONDS := 1.7
 const BLOCK_LENGTH := 288.0
 const PARKING_BAYS := [[48, 56, 120, 176, 184, 240], [72, 80, 144, 152, 216, 272]]
 
 class Vehicle:
 	var active := false
-	var lane := 0
+	var lane := 0.
 	var distance := 0.0
 	var bay := -1
+	var change: Traffic.LaneChange
+	var change_time := -1.
+
+	func advance_change(delta: float, closing_speed: float) -> void:
+		if change_time < 0.:
+			if distance > closing_speed * change.lead_seconds:
+				return
+			change_time = 0.
+		change_time += delta
+		if change_time < SIGNAL_SECONDS:
+			return
+		var progress := smoothstep(SIGNAL_SECONDS, SIGNAL_SECONDS + CHANGE_SECONDS, change_time)
+		lane = lerpf(change.from_lane, change.to_lane, progress)
+		if progress >= 1.:
+			change = null
+			change_time = -1.
 
 var vehicles: Array[Vehicle] = []
 var traffic: Array[Vehicle] = []
 var motion: Rules.LaneMotion
 var ride: Rules.CityMotion
 var score: Rules.ScoreState
-var scheduler
+var scheduler: Traffic
 var elapsed := 0.0
 var distance := 0.0
 var spawn_timer := 0.6
@@ -96,8 +114,10 @@ func start(seed: int, route: int) -> void:
 
 func _fill_city() -> void:
 	while _next_city_row <= CITY_VIEW:
-		for lane in scheduler.city_row(elapsed):
-			spawn_vehicle(lane, _next_city_row)
+		var lanes := scheduler.city_row(elapsed)
+		var change := scheduler.city_change(lanes)
+		for lane in lanes:
+			spawn_vehicle(lane, _next_city_row, change if change and lane == change.from_lane else null)
 		_next_city_row += city_spacing(elapsed)
 
 
@@ -111,13 +131,15 @@ func toggle_pause() -> void:
 		paused = not paused
 
 
-func spawn_vehicle(lane: int, at_distance: float = SPAWN_DISTANCE) -> bool:
+func spawn_vehicle(lane: int, at_distance: float = SPAWN_DISTANCE, change: Traffic.LaneChange = null) -> bool:
 	assert(lane >= 0 and lane < 3)
 	for vehicle in vehicles:
 		if not vehicle.active:
 			vehicle.active = true
 			vehicle.lane = lane
 			vehicle.distance = at_distance
+			vehicle.change = change
+			vehicle.change_time = -1.
 			return true
 	return false
 
@@ -162,18 +184,22 @@ func _step(delta: float, throttle: float, lift: float, steer: float, brake: floa
 		if not vehicle.active:
 			continue
 		var previous := vehicle.distance
+		var previous_lane := vehicle.lane
+		if vehicle.change:
+			vehicle.advance_change(delta, ride.forward_mps - traffic_mps)
 		var advance := forward if vehicle.bay >= 0 else travel
 		vehicle.distance -= advance
 		if vehicle.distance >= 3.:
 			continue
-		var vehicle_x := lane_x(vehicle.lane)
+		var from_x := lane_x(previous_lane)
+		var to_x := lane_x(vehicle.lane)
 		if previous > -3.:
 			# Sweep only the part of the path alongside the car, including stationary overlap.
 			var enter := maxf(0., (previous - 3.) / advance) if advance > 0. else 0.
 			var leave := minf(1., (previous + 3.) / advance) if advance > 0. else 1.
-			var enter_x := _path_x(previous_x, enter, delta)
-			var leave_x := _path_x(previous_x, leave, delta)
-			if minf(enter_x, leave_x) < vehicle_x + contact and maxf(enter_x, leave_x) > vehicle_x - contact:
+			var enter_x := _path_x(previous_x, enter, delta) - lerpf(from_x, to_x, enter)
+			var leave_x := _path_x(previous_x, leave, delta) - lerpf(from_x, to_x, leave)
+			if minf(enter_x, leave_x) < contact and maxf(enter_x, leave_x) > -contact:
 				score.collision()
 				game_over = true
 				return
@@ -182,8 +208,9 @@ func _step(delta: float, throttle: float, lift: float, steer: float, brake: floa
 				vehicle.distance += BLOCK_LENGTH
 			continue
 		if previous > 1.7 and vehicle.distance <= 1.7:
-			var pass_x := _path_x(previous_x, (previous - 1.7) / travel, delta)
-			if absf(pass_x - vehicle_x) < LANE_WIDTH * 1.2:
+			var fraction := (previous - 1.7) / travel
+			var pass_x := _path_x(previous_x, fraction, delta)
+			if absf(pass_x - lerpf(from_x, to_x, fraction)) < LANE_WIDTH * 1.2:
 				score.clean_pass(100)
 		if vehicle.distance < -8.0:
 			vehicle.active = false

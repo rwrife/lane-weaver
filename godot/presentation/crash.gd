@@ -59,7 +59,7 @@ func _continue_traffic(run: State, cars: Array[Node3D], street: Street) -> void:
 		var vehicle := run.traffic[i]
 		if not vehicle.active:
 			continue
-		if vehicle.lane == next_lane and vehicle.distance < 0.:
+		if absf(vehicle.lane - next_lane) * State.LANE_WIDTH < 1.86 and vehicle.distance < 0.:
 			following = true
 		if vehicle.bay >= 0:
 			var parked := StaticBody3D.new()
