@@ -13,7 +13,33 @@ func check(condition: bool, message: String) -> void:
 		failures += 1
 
 
+func test_city_motion() -> void:
+	var ride := Rules.CityMotion.new()
+	for frame in range(60):
+		ride.tick(1./60., frame/60., .5 if frame < 17 else 0., false, false)
+	var line := ride.x
+	check(line > .5 and line < 1.3 and ride.heading == 0., "partial steer settles between lane centres")
+	ride.tick(.1, 1.1, 0., false, false)
+	check(ride.x == line, "release holds a free line without snapping")
+	for side in [-1, 1]:
+		for frame in range(180):
+			ride.tick(1./60., 2.+frame/60., side, true, false)
+			check(ride.forward_mps > .95 * ride.speed_mps and absf(ride.heading) < deg_to_rad(17.),
+				"sustained steering cannot turn across or reverse down the street")
+		check(ride.x == side * Rules.CityMotion.ROAD_LIMIT and ride.heading == 0., "curb stops outward steering")
+	for second in [6, 75, 150, 200]:
+		var old_floor := ride.minimum_mps
+		for frame in range(180):
+			ride.tick(1./60., second+frame/60., 0., true, true)
+		check(ride.speed_mps == ride.minimum_mps, "braking overrides throttle and stops at the current minimum")
+		check(ride.minimum_mps > old_floor if second <= 150 else ride.minimum_mps == old_floor,
+			"minimum rises until the end of the density ramp")
+	ride.tick(.1, 204., 0., true, false)
+	check(ride.speed_mps > ride.minimum_mps, "accelerate above the final minimum")
+
+
 func _initialize() -> void:
+	test_city_motion()
 	check(is_equal_approx(Rules.speed(10.0, 20.0, 2.0, 35.0), 35.0), "speed cap")
 	check(Rules.overlaps(Rect2(0, 0, 2, 2), Rect2(1, 1, 2, 2)), "overlap")
 	check(not Rules.overlaps(Rect2(0, 0, 2, 2), Rect2(2, 0, 2, 2)), "touching is not overlap")
