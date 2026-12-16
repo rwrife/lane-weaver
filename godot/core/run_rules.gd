@@ -49,13 +49,13 @@ class CityMotion:
 	var forward_mps := START_SPEED
 	var traffic_mps := START_SPEED * .42
 
-	func tick(delta: float, elapsed: float, steer: float, throttle: bool, brake: bool) -> void:
+	func tick(delta: float, elapsed: float, steer: float, throttle: float, brake: float) -> void:
 		minimum_mps = lerpf(START_MINIMUM, CRUISE_LIMIT, clampf(elapsed / RAMP_SECONDS, 0., 1.))
 		var cruise := minf(CRUISE_LIMIT, minimum_mps + START_SPEED - START_MINIMUM)
-		if brake:
-			speed_mps = maxf(minimum_mps, speed_mps - 18. * delta)
-		elif throttle:
-			speed_mps = minf(TOP_SPEED, speed_mps + 9. * delta)
+		if brake > 0.:
+			speed_mps = maxf(minimum_mps, speed_mps - 18. * brake * delta)
+		elif throttle > 0.:
+			speed_mps = clampf(speed_mps + 9. * throttle * delta, minimum_mps, TOP_SPEED)
 		else:
 			speed_mps = maxf(minimum_mps, move_toward(speed_mps, cruise, 4. * delta))
 		traffic_mps = cruise - minf(18., cruise * .58)

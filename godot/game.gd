@@ -35,9 +35,9 @@ func _process(delta: float) -> void:
 	var was_game_over: bool = run.game_over
 	var steer := Input.get_axis("ui_left", "ui_right")
 	steer += float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
-	run.tick(delta, gas_touch >= 0 or Input.is_action_pressed("ui_up") or Input.is_physical_key_pressed(KEY_W),
-		Input.is_action_pressed("ui_down") or Input.is_physical_key_pressed(KEY_S),
-		steer + touch_steer, _braking())
+	run.tick(delta, float(gas_touch >= 0 or Input.is_action_pressed("ui_up") or Input.is_physical_key_pressed(KEY_W)),
+		float(Input.is_action_pressed("ui_down") or Input.is_physical_key_pressed(KEY_S)),
+		steer + touch_steer, float(_braking()))
 	$Chase.present(run,delta)
 	if not was_game_over and run.game_over:
 		_save_run()
