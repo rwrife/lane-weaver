@@ -35,7 +35,11 @@ for the other gap or brake to let the car finish moving across.
 | Wheelie | Hold **S** or **Down**. Release or brake to land. You still need a clear path. |
 | Pause / resume | **Esc** |
 
-Use both thumbs on the on-screen sliders, or drag either one with a mouse.
+Tap to start and the sliders appear in the bottom corners. The game fills
+the browser in portrait or landscape. Tap **Full screen** to hide the
+browser controls where supported.
+
+Use both thumbs on the sliders, or drag either one with a mouse.
 Slide **STEER** left or right for a gentle correction or a full lean. On the
 right, slide up from **COAST** to **GAS**, then farther up to raise the front
 wheel. Slide down from **COAST** to brake. Release either slider to return

@@ -120,7 +120,9 @@ func present(state: State, delta: float) -> void:
 	street.scroll(run.distance)
 	speed_fx.visible = state.running and not run.paused and not run.game_over and pace > .08
 	shutter.set_shader_parameter("pace",pace)
-	camera.fov = lerpf(46.5,53.,pace)
+	# Keep the road around the bike visible on a tall phone without stretching it.
+	var narrow := 1. - smoothstep(.45, 1.35, get_viewport().get_visible_rect().size.aspect())
+	camera.fov = lerpf(46.5,53.,pace) + narrow * 38.
 	var offset := .48 + pitch * 1.95 + bank * (.25 + .15 * pace)
 	camera.position = Vector3(clampf(x*.92+offset,-6.57,6.57),2.24+.008*pace*sin(run.distance*.91)+pitch*.65,3.53+pitch*.58)
 	camera.look_at(Vector3(x*.95-bank*.32,.73+pitch*.54,-1.34),Vector3.UP)

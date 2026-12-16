@@ -139,7 +139,7 @@ func test_screen_sizes(scene) -> void:
 		root.size = size
 		var view := root.get_visible_rect().size
 		check(absf(view.aspect() - Vector2(size).aspect()) < .003, "game fills %s without letterboxing" % size)
-		check(controls.steer == 0. and controls.throttle == 0., "rotation cancels held controls")
+		check(controls.steer == 0. and controls.brake == 0., "rotation cancels held controls")
 		touch(scene, 0, Vector2(69, view.y - 70))
 		touch(scene, 1, view - Vector2(80, 310))
 		check(controls.steer == -1. and controls.throttle == 1. and controls.lift == 0.,

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dsfs6rttij1f6"
 path.s3tc="res://.godot/imported/facade0.jpg-c952c10485821bc0ac215ab4d5ed182a.s3tc.ctex"
+path.etc2="res://.godot/imported/facade0.jpg-c952c10485821bc0ac215ab4d5ed182a.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://godot/art/facade0.jpg"
-dest_files=["res://.godot/imported/facade0.jpg-c952c10485821bc0ac215ab4d5ed182a.s3tc.ctex"]
+dest_files=["res://.godot/imported/facade0.jpg-c952c10485821bc0ac215ab4d5ed182a.s3tc.ctex", "res://.godot/imported/facade0.jpg-c952c10485821bc0ac215ab4d5ed182a.etc2.ctex"]
 
 [params]
 
