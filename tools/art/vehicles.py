@@ -18,6 +18,7 @@ class Model:
     def __init__(self):
         self.parts = {}
         self.materials = {}
+        self.moving = []
 
     def mat(self, name, rgb, rough=.42, metal=0, emission=None):
         color = [((int(rgb[i:i+2], 16) / 255 + .055) / 1.055) ** 2.4 for i in (0, 2, 4)]
@@ -127,17 +128,22 @@ class Model:
                 ac.update(min=array.min(axis=0).tolist(), max=array.max(axis=0).tolist())
             accessors.append(ac)
             return len(accessors)-1
-        for mat, groups in self.parts.items():
-            idx, base = [], 0
-            for pos, _, faces in groups:
-                idx.append(faces.ravel()+base)
-                base += len(pos)
-            p, n = [np.concatenate([g[i] for g in groups]) for i in (0, 1)]
-            prim.append(dict(attributes=dict(POSITION=accessor(p, "<f4", 5126, "VEC3"),
-                NORMAL=accessor(n, "<f4", 5126, "VEC3")), indices=accessor(np.concatenate(idx), "<u4", 5125, "SCALAR"),
-                material=list(self.materials).index(mat)))
+        meshes, nodes = [], []
+        for node_name, origin, parts in [(name, [0,0,0], self.parts)] + self.moving:
+            prim = []
+            for mat, groups in parts.items():
+                idx, base = [], 0
+                for pos, _, faces in groups:
+                    idx.append(faces.ravel()+base)
+                    base += len(pos)
+                p, n = [np.concatenate([g[i] for g in groups]) for i in (0, 1)]
+                prim.append(dict(attributes=dict(POSITION=accessor(p-origin, "<f4", 5126, "VEC3"),
+                    NORMAL=accessor(n, "<f4", 5126, "VEC3")), indices=accessor(np.concatenate(idx), "<u4", 5125, "SCALAR"),
+                    material=list(self.materials).index(mat)))
+            nodes.append(dict(name=node_name, mesh=len(meshes), translation=origin))
+            meshes.append(dict(primitives=prim))
         desc = dict(asset=dict(version="2.0", generator="Lane Weaver vehicle workshop"), scene=0,
-                    scenes=[dict(nodes=[0])], nodes=[dict(name=name, mesh=0)], meshes=[dict(primitives=prim)],
+                    scenes=[dict(nodes=list(range(len(nodes))))], nodes=nodes, meshes=meshes,
                     materials=list(self.materials.values()), buffers=[dict(byteLength=len(blob))],
                     bufferViews=views, accessors=accessors)
         text = json.dumps(desc, separators=(",", ":")).encode()
@@ -160,13 +166,15 @@ def base():
 
 def motorcycle():
     m = base()
-    for args in [("leather", "232931", .46), ("inset", "141920", .67), ("welt", "505962", .51),
-                 ("paint", "304756", .18, .64), ("amber", "e99f52", .28, .42),
+    for args in [("leather", "22242a", .36), ("inset", "18191a", .60), ("welt", "424349", .49),
+                 ("paint", "293540", .16, .69), ("amber", "c88d48", .28, .42),
                  ("visor", "293848", .09, .76), ("lid", "19242e", .16, .60)]:
         m.mat(*args)
     L, T = m.loft, m.tube
-    for z, w in [(-.72, .146), (.72, .224)]:
+    for z, w in [(-.72, .146), (.72, .238)]:
         m.wheel(0, z, .322, w)
+        m.moving.append(("FrontWheel" if z < 0 else "RearWheel",[0,.322,z],m.parts))
+        m.parts = {}
     for s in [-1, 1]:
         T("alloy", [(s*.107,.316,.72),(s*.133,.39,.39),(s*.126,.455,.02)], [.037,.046,.039], 8)
         T("amber", [(s*.105,.78,-.56),(s*.105,.53,-.665)], .032)
@@ -182,11 +190,27 @@ def motorcycle():
     L("paint", [(0,.82,-.51,.13,.09),(0,.87,-.37,.193,.139),(0,.86,-.14,.176,.117),(0,.79,.05,.097,.067)])
     L("inset", [(0,.78,-.08,.098,.044),(0,.787,.17,.137,.057),(0,.845,.39,.141,.064),(0,.875,.54,.092,.032)])
     L("paint", [(0,.79,.22,.141,.068),(0,.846,.40,.172,.088),(0,.889,.62,.147,.072),(0,.91,.77,.081,.038)], power=.66)
-    T("lamp", [(-.123,.907,.656),(-.066,.889,.742),(0,.878,.765),(.066,.889,.742),(.123,.907,.656)], .015, 8)
+    for s in [-1,1]:
+        T("dark", [(s*.151,.874,.58),(s*.129,.905,.68),(s*.080,.919,.762)], [.035,.037,.021], 8)
+        T("lamp", [(s*.142,.925,.61),(s*.128,.927,.68),(s*.086,.921,.745),(s*.028,.904,.795)],
+          [.009,.014,.017,.012], 10)
+        T("alloy", [(s*.123,.80,.52),(s*.114,.831,.64),(s*.068,.867,.72)], .008)
+        # Thin, rising flank panels leave daylight through the tail frame.
+        L("panel", [(s*.120,.749,.23,.033,.036),(s*.164,.787,.39,.033,.053),
+                    (s*.154,.833,.57,.036,.051),(s*.096,.879,.76,.020,.025)],power=.58)
+        T("dark", [(s*.161,.781,.38),(s*.178,.81,.47),(s*.144,.846,.64)], [.016,.023,.011])
+        T("alloy", [(s*.131,.46,.03),(s*.19,.40,.16),(s*.213,.398,.18)], [.019,.016,.018])
     T("dark", [(0,.85,.58),(0,.70,.83),(0,.64,.89)], [.03,.024,.021])
-    L("white", [(0,.651,.873,.082,.037),(0,.651,.882,.082,.037)], power=.22)
+    L("white", [(0,.651,.873,.071,.032),(0,.651,.887,.071,.032)], power=.22)
+    for i in [-2,-1,0,1,2]:
+        T("dark", [(i*.019-.005,.655,.889),(i*.019+.005,.655,.889),(i*.019+.005,.641,.889)], .0017, 5)
     T("alloy", [(.135,.28,.14),(.167,.32,.40),(.209,.46,.66),(.216,.49,.70)], [.036,.056,.073,.065], 24)
-    T("tread", [(.216,.49,.70),(.218,.498,.712)], .052, 24)
+    T("tread", [(.216,.49,.70),(.218,.498,.712)], .054, 24)
+    for j in range(7):
+        a = TAU*j/6
+        x,y=.218+(.031*math.cos(a) if j<6 else 0),.499+(.031*math.sin(a) if j<6 else 0)
+        T("rotor", [(x,y,.713),(x+.001,y+.002,.718)],.012,8)
+        T("inset", [(x+.001,y+.002,.718),(x+.001,y+.002,.719)],.009,8)
     for s in [-1,1]:
         T("dark", [(s*.12,.86,-.49),(s*.23,.89,-.45),(s*.275,.90,-.43)], [.015,.017,.024])
         T("rim", [(s*.16,.91,-.56),(s*.233,1.015,-.57),(s*.283,1.03,-.57)], .011)
@@ -194,11 +218,36 @@ def motorcycle():
         T("amber", [(s*.16,.86,.54),(s*.21,.866,.58)], [.013,.019])
     # Rider: shaped jacket cross-sections, side gussets, raised spine protector,
     # articulated limbs, cuffs, knee sliders, boot welts and reflective piping.
-    L("leather", [(0,.79,.19,.088,.09),(0,.858,.19,.161,.14),(0,.95,.15,.166,.133),
-                  (0,1.10,.057,.183,.148),(0,1.236,-.044,.224,.146),
-                  (0,1.297,-.085,.211,.119),(0,1.35,-.118,.099,.085)], "y", power=.82)
-    L("inset", [(0,.945,.257,.079,.023),(0,1.04,.215,.123,.028),(0,1.17,.142,.144,.036),
-                (0,1.245,.084,.111,.036),(0,1.29,.033,.066,.021)], "y")
+    starts = {key: len(groups) for key,groups in m.parts.items()}
+    profile=np.array([(.79,.19,.088,.09),(.858,.19,.161,.14),(.95,.15,.166,.133),
+                      (1.10,.057,.183,.148),(1.236,-.044,.224,.146),
+                      (1.297,-.085,.211,.119),(1.35,-.118,.099,.085)])
+    def jacket(y, a):
+        z,w,h = [np.interp(y,profile[:,0],profile[:,j]) for j in (1,2,3)]
+        u,v=math.cos(a),math.sin(a)
+        fold=(.007*math.sin(113*y+4*u+1.6*math.cos(3*a))+.003*math.sin(77*y-5*u))
+        fold*=math.exp(-((y-.986)/.135)**2)
+        return (w*math.copysign(abs(u)**.82,u)*(1+fold*4), y,
+                z+(h+fold)*math.copysign(abs(v)**.82,v))
+    m.rings("leather",[[jacket(y, TAU*j/52) for j in range(52)]
+                       for y in np.linspace(.79,1.35,62)],True)
+    def piping(points, mat, radius):
+        coords=[]
+        for a,b in zip(points[:-1],points[1:]):
+            for u in np.linspace(0,1,7,endpoint=False):
+                y,angle=np.array(a)*(1-u)+np.array(b)*u
+                x,y,z=jacket(y,angle)
+                coords.append((x,y,z+.0015))
+        coords.append(jacket(*points[-1]))
+        T(mat,coords,radius,6)
+    for sign in [-1,1]:
+        def line(points, mat="welt", radius=.0026):
+            piping([(y,math.pi/2+sign*a) for y,a in points],mat,radius)
+        line([(1.28,.27),(1.247,.74),(1.22,1.02),(1.173,1.18)])
+        line([(1.20,.94),(1.10,.82),(1.00,.97),(.899,1.12)],"inset",.0037)
+        line([(.98,.04),(.97,.45),(.956,.87)],"welt",.002)
+    # Original chevron crest, printed onto the back, follows the leather surface.
+    piping([(1.145,1.92),(1.124,1.64),(1.144,1.53),(1.129,1.39),(1.16,1.17)],"white",.0048)
     for s in [-1,1]:
         T("leather", [(s*.108,.884,.225),(s*.155,.786,.18),(s*.192,.67,-.045),(s*.192,.61,-.09)],
           [.088,.105,.082,.067], 26)
@@ -218,10 +267,9 @@ def motorcycle():
         T("welt", [(s*.125,1.181,.175),(s*.14,1.092,.194),(s*.127,1.025,.238)], .004)
         for i in range(5):
             T("welt", [(s*.212,1.23-i*.012,.025),(s*.231,1.213-i*.012,.013)], .0028, 6)
-    for i in range(8):
-        y = .928+i*.011
-        T("welt", [(-.116,y,.259),(-.063,y+.003,.28),(0,y+.004,.282),
-                   (.063,y+.003,.28),(.116,y,.259)], .0026, 6)
+        for i in range(4):
+            T("welt", [(s*.194,.51-i*.020,.146+i*.014),(s*.205,.50-i*.020,.156+i*.014),
+                       (s*.193,.49-i*.020,.179+i*.014)], .0045, 6)
     L("inset", [(0,1.289,-.12,.096,.073),(0,1.367,-.145,.092,.086)], "y")
     L("lid", [(0,1.327,-.166,.084,.108),(0,1.366,-.172,.123,.143),
               (0,1.448,-.158,.148,.157),(0,1.539,-.148,.134,.146),
@@ -230,8 +278,19 @@ def motorcycle():
         T("visor", [(s*.093,1.412,-.274),(s*.131,1.426,-.227),(s*.145,1.435,-.173)],
           [.036,.039,.028], 16)
         T("welt", [(s*.107,1.545,-.116),(s*.087,1.562,-.071),(s*.061,1.548,-.018)], .007)
+        T("rim", [(s*.126,1.484,-.091),(s*.105,1.475,-.046),(s*.077,1.461,-.014)], [.003,.005,.009])
+        T("alloy", [(s*.086,1.455,-.019),(s*.057,1.451,-.004),(s*.025,1.452,.000)], .0027, 8)
     T("dark", [(-.103,1.397,-.055),(-.067,1.391,-.023),(0,1.388,-.009),
                (.067,1.391,-.023),(.103,1.397,-.055)], .009)
+    # Lower the upper body over the tank; keep the wrists on the clip-ons.
+    for key, groups in m.parts.items():
+        for p, normals, _ in groups[starts.get(key,0):]:
+            dy=np.maximum(0,p[:,1]-.86)
+            p[:,2]-=dy*.47
+            p[:,0]*=1+.1*np.clip(dy/.2,0,1)
+            p[:,1]-=dy*.11
+            normals[:,1]+=normals[:,2]*.47
+            normals[:]/=np.maximum(1e-8,np.linalg.norm(normals,axis=1,keepdims=True))
     m.save("apex")
 
 
@@ -259,9 +318,25 @@ def car(suv):
         T("bodywork", [(s*.79,.958,1.52),(s*.756,1.14+h*.6,1.05),(s*.681,1.405+h,.76)], [.035,.043,.039])
         T("bodywork", [(s*.80,1.01,-.81),(s*.94,1.032,-.72),(s*1.014,1.035,-.71)], [.023,.068,.054])
         T("lamp", [(s*.83,.786,1.85),(s*.84,.786,2.004),(s*.74,.786,2.07),(s*.46,.786,2.085)], .042, 10,.64)
+        T("lamp", [(s*.80,.821,1.99),(s*.712,.822,2.062),(s*.45,.822,2.082)], .012)
+        T("dark", [(s*.429,.921,1.977),(s*.478,.832,2.064),(s*.474,.744,2.076),
+                   (s*.378,.711,2.082)], .006)
+        T("alloy", [(s*.775,.414,2.029),(s*.612,.40,2.087),(s*.49,.395,2.087)], .014)
+        for k in range(2):
+            z=-.82+k*.90
+            T("dark", [(s*.84,.972,z),(s*.908,.90,z+.05),(s*.934,.66,z+.027),
+                       (s*.916,.47,z+.06)], .005, 6)
         T("white", [(s*.82,.746,-1.91),(s*.75,.721,-2.08),(s*.49,.723,-2.125)], .035)
     L("dark", [(0,.427,1.98,.77,.071),(0,.427,2.073,.76,.064)], power=.33)
     L("white", [(0,.65,2.056,.197,.063),(0,.65,2.085,.197,.063)], power=.22)
+    for i in [-3,-2,-1,0,1,2,3]:
+        T("dark",[(i*.041-.012,.677,2.088),(i*.041+.009,.677,2.088),(i*.041+.006,.638,2.088)],.004,5)
+    rear=1.68 if suv else 1.45
+    for i in range(1,8):
+        t=i/8.
+        z=.86+(rear-.86)*t
+        y=(1.392+h*1.2)*(1-t)+1.023*t+.008
+        T("rotor",[(-.60,y-.014,z),(0,y,z),(.60,y-.014,z)], .0028,5)
     if suv:
         for s in [-1,1]:
             T("alloy", [(s*.53,1.47+h,-.25),(s*.53,1.50+h,-.14),(s*.53,1.51+h,.56),(s*.53,1.43+h,.77)], .019)

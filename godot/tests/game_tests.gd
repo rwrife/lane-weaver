@@ -41,8 +41,17 @@ func _test_game() -> void:
 	check(not scene.history.visible and scene.records_button.visible, "cancel returns from history")
 	scene._unhandled_input(action("ui_accept"))
 	check(scene.run.running and not scene.records_button.visible, "accept starts a run and hides history access")
+	var chase = scene.get_node("Chase")
+	check(scene.run.city and chase.camera.position.y > 1.65 and chase.camera.position.z > 0,
+		"city ride starts with the camera above and behind the rider")
 	scene._unhandled_input(action("ui_left"))
 	check(scene.run.motion.target_lane == 0, "left changes lanes")
+	scene._process(.1)
+	var first = scene.run.vehicles[0]
+	check(chase.cars[0].visible and is_equal_approx(chase.cars[0].position.z, -first.distance) and \
+		is_equal_approx(chase.cars[0].position.x,(first.lane-1)*scene.run.LANE_WIDTH), "traffic models follow collision positions")
+	check(chase.rider.position.x < 0 and chase.rider.rotation.z > 0 and not is_zero_approx(chase.wheels[0].rotation.x),
+		"bike moves, banks and rolls with the simulation")
 	scene._unhandled_input(action("ui_cancel"))
 	check(scene.run.paused, "cancel pauses")
 	scene._unhandled_input(action("ui_accept"))
@@ -61,7 +70,7 @@ func _test_game() -> void:
 	check(book.ok and book.value.runs.size() == 1, "completed run is persisted")
 	if book.ok and book.value.runs.size() == 1:
 		var saved: Dictionary = book.value.runs[0]
-		check(saved.route == "Desert Canyon" and saved.distanceMeters == 123 and saved.score == 100 \
+		check(saved.route == "Coastal Metropolis" and saved.distanceMeters == 123 and saved.score == 100 \
 			and saved.cleanPassChain == 1, "saved run retains best chain after collision")
 	check(scene.record_summary.contains("123 m") and scene.record_summary.contains("CLEAN CHAIN 1") \
 		and scene.record_summary.contains("SCORE 100") and scene.record_summary.contains("RUNS 1"), \
