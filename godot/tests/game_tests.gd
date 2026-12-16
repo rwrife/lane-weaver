@@ -22,6 +22,73 @@ func _initialize() -> void:
 	_test_game.call_deferred()
 
 
+func test_lean(scene) -> void:
+	var chase = scene.get_node("Chase")
+	for fps in [30, 60, 120]:
+		var slow_bank := 0.
+		for fast in [false, true]:
+			# Seed 30 puts the opening car on the left, clear of the right-hand turn.
+			scene.run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+			chase.present(scene.run, 0.)
+			if fast:
+				scene.run.ride.speed_mps = scene.run.HIGH_LIMIT
+			Input.action_press("ui_right")
+			for frame in range(roundi(.2 * fps)):
+				scene._process(1. / fps)
+			Input.action_release("ui_right")
+			var forward: Vector3 = -chase.rider.basis.z
+			check(forward.x > 0. and forward.z < -.95 and chase.rider.basis.y.x > 0.,
+				"right steering points forward and leans right")
+			if fast:
+				check(-chase.bank > slow_bank + deg_to_rad(10.) and -chase.bank > deg_to_rad(43.),
+					"fast turn banks deeper at %d fps" % fps)
+				check(absf(chase.camera.basis.x.y) < .1, "chase horizon stays readable at full lean")
+			else:
+				slow_bank = -chase.bank
+			scene._process(.35)
+			check(absf(chase.bank) < .02 and is_zero_approx(chase.rider.basis.z.x),
+				"release settles sway and yaw")
+	scene._start_run()
+	Input.action_press("ui_down")
+	scene._process(.45)
+	Input.action_press("ui_left")
+	scene._process(.2)
+	Input.action_release("ui_left")
+	Input.action_release("ui_down")
+	var wheels: Vector3 = chase.wheels[1].global_position - chase.wheels[0].global_position
+	check(wheels.y > .65 and wheels.x < 0. and is_equal_approx(atan2(wheels.x,-wheels.z), scene.run.ride.heading),
+		"banking mid-wheelie preserves the steering angle and rear pivot")
+
+
+func test_touch_pedals(scene) -> void:
+	scene._start_run()
+	var steer := InputEventScreenTouch.new()
+	steer.position = Vector2(100, 300)
+	steer.pressed = true
+	scene._unhandled_input(steer)
+	var pedal := InputEventScreenTouch.new()
+	pedal.index = 1
+	pedal.pressed = true
+	pedal.position = Vector2(1170, 650)
+	scene._unhandled_input(pedal)
+	scene._process(.2)
+	check(scene.run.speed_mps > 27. and scene.run.player_x < 0., "second touch accelerates while steering")
+	pedal.pressed = false
+	scene._unhandled_input(pedal)
+	steer.pressed = false
+	scene._unhandled_input(steer)
+	pedal.position = Vector2(100, 650)
+	pedal.pressed = true
+	scene._unhandled_input(pedal)
+	scene._process(.5)
+	check(scene.run.speed_mps == scene.run.ride.minimum_mps and scene.run.ride.heading == 0.,
+		"touch brake does not steer")
+	pedal.pressed = false
+	scene._unhandled_input(pedal)
+	scene._process(.1)
+	check(scene.run.speed_mps < 21., "releasing touch brake returns to coasting without stuck throttle")
+
+
 func _test_game() -> void:
 	var path := "user://game-record-test-%d.json" % OS.get_process_id()
 	if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".tmp"):
@@ -94,6 +161,8 @@ func _test_game() -> void:
 	check(scene.run.paused, "brake does not double as resume")
 	scene._unhandled_input(action("ui_accept"))
 	check(not scene.run.paused, "accept resumes")
+	test_lean(scene)
+	test_touch_pedals(scene)
 	scene.run.start(123, RouteRules.Route.DESERT_CANYON)
 	scene.run.spawn_vehicle(1, 0.0)
 	scene.run.tick(0.0)
