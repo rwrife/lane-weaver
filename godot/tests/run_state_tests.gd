@@ -17,27 +17,30 @@ func test_city_controls() -> void:
 	for side in [-1, 1]:
 		run.start(30 if side < 0 else 31, RouteRules.Route.COASTAL_METROPOLIS)
 		check(run.speed_mps > 25., "city starts at a rolling highway speed")
-		run.shift(side)
-		run.shift(side)
-		run.shift(side)
-		run.tick(1., false, true)
-		check(run.motion.position == 1 + side * 2 and not run.game_over and run.score.score == 100,
-			"open parking strip allows a scored overtake but not a shift onto the sidewalk")
+		run.tick(1., false, true, side)
+		check(run.player_x == side * run.ride.ROAD_LIMIT and not run.game_over and run.score.score == 100,
+			"open parking strip allows a scored overtake but not steering onto the sidewalk")
 		run.tick(2., true, true)
 		check(run.game_over and run.score.crashed, "wheelie cannot skip a parked car on a long frame")
 	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
-	check(run.wheelie == 0. and run.speed_mps == RunState.CITY_START_MPS, "restart resets both controls")
+	check(run.wheelie == 0. and run.speed_mps == run.ride.START_SPEED and run.player_x == 0. and run.ride.heading == 0.,
+		"restart resets pace, wheelie and steering")
 	for vehicle in run.vehicles:
 		vehicle.active = false
 	run.tick(3., true, true)
 	check(run.speed_mps > RunState.CRUISE_LIMIT and run.wheelie == 1., "throttle enters high tier while lifting")
 	run.toggle_pause()
 	var speed := run.speed_mps
-	run.tick(1.)
-	check(run.wheelie == 1. and run.speed_mps == speed, "pause freezes throttle and pitch")
+	run.tick(1., false, false, -1., true)
+	check(run.wheelie == 1. and run.speed_mps == speed and run.player_x == 0., "pause freezes controls")
 	run.toggle_pause()
 	run.tick(.5)
 	check(run.wheelie == 0. and run.speed_mps < speed, "release lands and coasts")
+	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	run.tick(.6, true, true, 0., true)
+	check(run.speed_mps == run.ride.minimum_mps and run.wheelie == 0., "brake wins over lift and throttle")
+	run.tick(.5, true)
+	check(run.speed_mps > run.ride.minimum_mps + 4., "accelerate away from the minimum")
 	run.start(1, RouteRules.Route.DESERT_CANYON)
 	run.shift(-1)
 	run.shift(-1)
@@ -46,8 +49,26 @@ func test_city_controls() -> void:
 		"other routes retain three lanes and the original speed progression")
 
 
+func test_split_row() -> void:
+	for fps in [30, 60, 120]:
+		var run := RunState.new()
+		run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+		run.spawn_vehicle(1, 15.)
+		for frame in range(fps * 2):
+			run.tick(1. / fps, false, false, -1. if frame < fps / 4. else 0.)
+		check(not run.game_over and run.score.clean_pass_chain == 2 and absf(run.player_x + 1.6) < .2,
+			"hold a line between two adjacent cars and score both passes at %d fps" % fps)
+		run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+		run.spawn_vehicle(1, 15.)
+		run.tick(.25, false, false, -1.)
+		run.tick(.65)
+		run.tick(.5, false, false, 1.)
+		check(run.game_over and run.score.crashed, "cutting back while alongside clips the car")
+
+
 func _initialize() -> void:
 	test_city_controls()
+	test_split_row()
 	var run := RunState.new()
 	run.start(123, RouteRules.Route.DESERT_CANYON)
 	run.shift(-1)
@@ -85,14 +106,15 @@ func _initialize() -> void:
 	for i in range(RunState.VEHICLE_COUNT):
 		check(run.spawn_vehicle(0), "pool should have a free slot")
 	check(not run.spawn_vehicle(0), "full pool rejects additional vehicle")
-	for throttle in [false, true]:
-		test_dense_traffic(throttle)
+	test_dense_traffic(false, true)
+	test_dense_traffic(false, false)
+	test_dense_traffic(true, false)
 	if failures == 0:
 		print("Godot run-state tests passed")
 	quit(1 if failures else 0)
 
 
-func test_dense_traffic(throttle: bool) -> void:
+func test_dense_traffic(throttle: bool, brake: bool) -> void:
 	var run := RunState.new()
 	run.start(7, RouteRules.Route.COASTAL_METROPOLIS)
 	var opening_count := 0
@@ -103,6 +125,8 @@ func test_dense_traffic(throttle: bool) -> void:
 	check(opening_count >= 5, "city street is occupied from the start")
 	var early := 0
 	var late := 0
+	var target_x := 0.
+	var previous_nearest := 0.
 	for second in range(165):
 		for frame in range(60):
 			var nearest := INF
@@ -114,13 +138,18 @@ func test_dense_traffic(throttle: bool) -> void:
 				if vehicle.active and absf(vehicle.distance - nearest) < 0.01:
 					lanes.append(vehicle.lane)
 			check(lanes.size() <= 2, "each city row leaves an escape lane")
-			if nearest < 18.0 and lanes.has(run.motion.target_lane):
-				for lane in range(3):
-					if not lanes.has(lane):
-						run.shift(signi(lane - run.motion.target_lane))
-						break
-			run.tick(1.0 / 60.0, throttle)
+			# Alternate the two gaps after clearing each row using steering input only.
+			if nearest > previous_nearest:
+				target_x = 1.6 if target_x <= 0. else -1.6
+			previous_nearest = nearest
+			var steer := clampf((target_x - run.player_x) / (run.speed_mps * .02), -1., 1.)
+			run.tick(1. / 60., throttle, false, steer, brake)
+			if run.game_over:
+				check(false, "no safe weave at %.2f s, x=%.2f, target=%.2f" % [run.elapsed, run.player_x, target_x])
+				return
 		var count := 0
+		if brake:
+			check(run.speed_mps == run.ride.minimum_mps, "brake follows the rising floor throughout the run")
 		for vehicle in run.vehicles:
 			count += int(vehicle.active)
 		if second < 15:

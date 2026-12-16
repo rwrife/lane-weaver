@@ -12,6 +12,8 @@ var records := RecordStore.new()
 var record_error := ""
 var record_summary := ""
 var font: Font
+var steering_touch := -1
+var touch_steer := 0.
 
 @onready var records_button: Button = $Interface/RecordsButton
 @onready var history: RunHistory = $Interface/RunHistory
@@ -27,8 +29,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var was_game_over: bool = run.game_over
+	var steer := Input.get_axis("ui_left", "ui_right")
+	steer += float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 	run.tick(delta, Input.is_action_pressed("ui_up") or Input.is_physical_key_pressed(KEY_W),
-		Input.is_action_pressed("ui_down") or Input.is_physical_key_pressed(KEY_S))
+		Input.is_action_pressed("ui_down") or Input.is_physical_key_pressed(KEY_S),
+		steer + touch_steer, Input.is_action_pressed("brake"))
 	$Chase.present(run,delta)
 	if not was_game_over and run.game_over:
 		_save_run()
@@ -93,8 +98,19 @@ func _close_history() -> void:
 
 func _start_run() -> void:
 	records_button.hide()
+	_clear_steering_touch()
 	run.start(randi(), RouteRules.Route.COASTAL_METROPOLIS)
 	$Chase.present(run,0.)
+
+
+func _clear_steering_touch() -> void:
+	steering_touch = -1
+	touch_steer = 0.
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_clear_steering_touch()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -102,22 +118,28 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel"):
 			_close_history()
 		return
+	# Space is also a default UI accept key. It must not restart or unpause a ride.
+	if event.is_action_pressed("brake"):
+		return
 	if event.is_action_pressed("ui_accept"):
 		if not run.running or run.game_over:
 			_start_run()
 		elif run.paused:
 			run.toggle_pause()
 	elif event.is_action_pressed("ui_cancel"):
+		_clear_steering_touch()
 		run.toggle_pause()
-	elif event.is_action_pressed("ui_left"):
-		run.shift(-1)
-	elif event.is_action_pressed("ui_right"):
-		run.shift(1)
-	elif event is InputEventScreenTouch and event.pressed:
-		if not run.running or run.game_over:
+	elif event is InputEventScreenTouch:
+		if not event.pressed or event.canceled:
+			if event.index == steering_touch:
+				_clear_steering_touch()
+		elif not run.running or run.game_over:
 			_start_run()
-		elif not run.paused:
-			run.shift(-1 if event.position.x < WIDTH * 0.5 else 1)
+		elif not run.paused and steering_touch < 0:
+			steering_touch = event.index
+			touch_steer = -1. if event.position.x < WIDTH * .5 else 1.
+	elif event is InputEventScreenDrag and event.index == steering_touch:
+		touch_steer = -1. if event.position.x < WIDTH * .5 else 1.
 
 
 func _draw() -> void:
@@ -134,7 +156,7 @@ func _draw() -> void:
 		label("Press Enter or tap to ride again" if run.game_over else "Press Enter or tap to ride",56,319,20)
 		draw_string(font, Vector2(56,350),record_summary,HORIZONTAL_ALIGNMENT_LEFT,395,14,Color.WHITE)
 		draw_rect(Rect2(32,449,432,68),ink)
-		label("Left / Right   Steer through open parking bays",56,476,16)
+		label("Hold Left / Right or A / D to steer     Space to brake",56,476,15)
 		label("Hold Up / W   Accelerate     Down / S   Wheelie",56,502,16)
 	elif run.paused:
 		draw_rect(Rect2(32,200,380,116),ink)

@@ -9,9 +9,11 @@ const SPAWN_DISTANCE := 75.0
 const VEHICLE_COUNT := 18
 const LANE_SPEED := 3.0
 const CITY_VIEW := 154.0
-const CITY_START_MPS := 26.0
-const CRUISE_LIMIT := 42.0
-const HIGH_LIMIT := 60.0
+const CRUISE_LIMIT := Rules.CityMotion.CRUISE_LIMIT
+const HIGH_LIMIT := Rules.CityMotion.TOP_SPEED
+const CITY_STEP := 1. / 120.
+# Car body (0.93 m) and bike (0.37 m) half-widths leave room to split a row.
+const CITY_CONTACT := 1.30
 const BLOCK_LENGTH := 288.0
 const PARKING_BAYS := [[48, 56, 120, 176, 184, 240], [72, 80, 144, 152, 216, 272]]
 
@@ -24,6 +26,7 @@ class Vehicle:
 var vehicles: Array[Vehicle] = []
 var traffic: Array[Vehicle] = []
 var motion: Rules.LaneMotion
+var ride: Rules.CityMotion
 var score: Rules.ScoreState
 var scheduler
 var elapsed := 0.0
@@ -33,14 +36,21 @@ var running := false
 var paused := false
 var game_over := false
 var city := false
-var speed_mps := 18.0
-var traffic_mps := 0.0
+var player_x: float:
+	get:
+		return ride.x if city else lane_x(motion.position)
+var speed_mps: float:
+	get:
+		return ride.speed_mps if city else Rules.speed(elapsed, 18., .35, CRUISE_LIMIT)
+var traffic_mps: float:
+	get:
+		return ride.traffic_mps if city else 0.
 var wheelie := 0.0
 var _next_city_row := 0.0
 
 
 static func city_spacing(seconds: float) -> float:
-	return lerpf(34.0, 20.0, clampf(seconds / 150.0, 0.0, 1.0))
+	return lerpf(34.0, 20.0, clampf(seconds / Rules.CityMotion.RAMP_SECONDS, 0.0, 1.0))
 
 
 static func lane_x(lane: float) -> float:
@@ -63,7 +73,8 @@ func _init() -> void:
 
 func start(seed: int, route: int) -> void:
 	city = route == Routes.Route.COASTAL_METROPOLIS
-	motion = Rules.LaneMotion.new(5, 1, -1) if city else Rules.LaneMotion.new(3, 1)
+	ride = Rules.CityMotion.new() if city else null
+	motion = null if city else Rules.LaneMotion.new(3, 1)
 	score = Rules.ScoreState.new()
 	scheduler = Traffic.new(seed, 3, route)
 	elapsed = 0.0
@@ -76,9 +87,7 @@ func start(seed: int, route: int) -> void:
 		vehicle.active = city and vehicle.bay >= 0
 		if vehicle.active:
 			vehicle.distance = vehicle.bay
-	speed_mps = CITY_START_MPS if city else 18.0
 	wheelie = 0.0
-	traffic_mps = speed_mps * .42 if city else 0.
 	if city:
 		spawn_vehicle(0 if seed % 2 == 0 else 2, 15.0)
 		_next_city_row = 38.0
@@ -93,7 +102,7 @@ func _fill_city() -> void:
 
 
 func shift(direction: int) -> void:
-	if running and not paused and not game_over:
+	if not city and running and not paused and not game_over:
 		motion.shift(direction)
 
 
@@ -113,69 +122,64 @@ func spawn_vehicle(lane: int, at_distance: float = SPAWN_DISTANCE) -> bool:
 	return false
 
 
-func tick(delta: float, throttle := false, lift := false) -> void:
+func tick(delta: float, throttle := false, lift := false, steer := 0., brake := false) -> void:
 	assert(is_finite(delta) and delta >= 0.0)
 	if not running or paused or game_over:
 		return
-	# Keep the impact pose close to first contact even after a long frame.
-	while city and delta > 1. / 30.:
-		_step(1. / 30., throttle, lift)
+	# Resolve the curved path and impact pose even after a long frame.
+	while city and delta > CITY_STEP:
+		_step(CITY_STEP, throttle, lift, steer, brake)
 		if game_over:
 			return
-		delta -= 1. / 30.
-	_step(delta, throttle, lift)
+		delta -= CITY_STEP
+	_step(delta, throttle, lift, steer, brake)
 
 
-func _step(delta: float, throttle: bool, lift: bool) -> void:
-	elapsed += delta
-	var cruise := Rules.speed(elapsed, CITY_START_MPS if city else 18.0, 0.35, CRUISE_LIMIT)
+func _path_x(from_x: float, fraction: float, delta: float) -> float:
 	if city:
-		speed_mps = move_toward(speed_mps, HIGH_LIMIT if throttle else cruise, (9. if throttle else 6.) * delta)
-		wheelie = move_toward(wheelie, 1. if lift else 0., delta * (2.4 if lift else 3.2))
-		traffic_mps = cruise - minf(18., cruise * .58)
+		return lerpf(from_x, player_x, fraction)
+	# A lane change can finish before the end of a long step.
+	return move_toward(from_x, player_x, LANE_SPEED * LANE_WIDTH * delta * fraction)
+
+
+func _step(delta: float, throttle: bool, lift: bool, steer: float, brake: bool) -> void:
+	var previous_x := player_x
+	elapsed += delta
+	if city:
+		ride.tick(delta, elapsed, steer, throttle, brake)
+		var lifting := lift and not brake
+		wheelie = move_toward(wheelie, 1. if lifting else 0., delta * (2.4 if lifting else 3.2))
 	else:
-		speed_mps = cruise
-	distance += speed_mps * delta
-	var travel := (speed_mps - traffic_mps) * delta
-	# At full throttle two shifts must still fit between the tightest moving rows.
-	var lane_speed := maxf(LANE_SPEED, (speed_mps - traffic_mps) / 6.5) if city else LANE_SPEED
-	var previous_lane_position: float = motion.position
-	motion.tick(delta, lane_speed)
-	var player_x := lane_x(motion.position)
+		motion.tick(delta, LANE_SPEED)
+	var forward := (ride.forward_mps if city else speed_mps) * delta
+	distance += forward
+	var travel := forward - traffic_mps * delta
+	var contact := CITY_CONTACT if city else 1.45
 	for vehicle in traffic:
 		if not vehicle.active:
 			continue
 		var previous := vehicle.distance
-		var advance := speed_mps * delta if vehicle.bay >= 0 else travel
+		var advance := forward if vehicle.bay >= 0 else travel
 		vehicle.distance -= advance
 		if vehicle.distance >= 3.:
 			continue
 		var vehicle_x := lane_x(vehicle.lane)
-		# Check lateral movement only while the vehicle overlaps the player longitudinally.
-		var enter := 0.0
-		var leave := delta
-		if advance > 0.0:
-			enter = maxf(0.0, (previous - 3.0) / advance * delta)
-			leave = minf(delta, (previous + 3.0) / advance * delta)
-		elif absf(previous) >= 3.0:
-			leave = -1.0
-		var enter_x := lane_x(move_toward(previous_lane_position, motion.target_lane, lane_speed * enter))
-		var leave_x := lane_x(move_toward(previous_lane_position, motion.target_lane, lane_speed * maxf(0.0, leave)))
-		if enter < leave and minf(enter_x, leave_x) < vehicle_x + 1.45 and maxf(enter_x, leave_x) > vehicle_x - 1.45:
-			score.collision()
-			game_over = true
-			return
-		if delta == 0.0 and absf(previous) < 3.0 and absf(player_x - vehicle_x) < 1.45:
-			score.collision()
-			game_over = true
-			return
+		if previous > -3.:
+			# Sweep only the part of the path alongside the car, including stationary overlap.
+			var enter := maxf(0., (previous - 3.) / advance) if advance > 0. else 0.
+			var leave := minf(1., (previous + 3.) / advance) if advance > 0. else 1.
+			var enter_x := _path_x(previous_x, enter, delta)
+			var leave_x := _path_x(previous_x, leave, delta)
+			if minf(enter_x, leave_x) < vehicle_x + contact and maxf(enter_x, leave_x) > vehicle_x - contact:
+				score.collision()
+				game_over = true
+				return
 		if vehicle.bay >= 0:
 			if vehicle.distance < -12.:
 				vehicle.distance += BLOCK_LENGTH
 			continue
 		if previous > 1.7 and vehicle.distance <= 1.7:
-			var pass_time := (previous - 1.7) / travel * delta
-			var pass_x := lane_x(move_toward(previous_lane_position, motion.target_lane, lane_speed * pass_time))
+			var pass_x := _path_x(previous_x, (previous - 1.7) / travel, delta)
 			if absf(pass_x - vehicle_x) < LANE_WIDTH * 1.2:
 				score.clean_pass(100)
 		if vehicle.distance < -8.0:
