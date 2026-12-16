@@ -14,6 +14,7 @@ var record_summary := ""
 var font: Font
 
 @onready var controls: RideControls = $RideControls
+@onready var fullscreen: Button = $Interface/Fullscreen
 @onready var records_button: Button = $Interface/RecordsButton
 @onready var history: RunHistory = $Interface/RunHistory
 
@@ -22,11 +23,34 @@ func _ready() -> void:
 	font = ThemeDB.fallback_font
 	records_button.pressed.connect(_open_history)
 	history.back_requested.connect(_close_history)
+	if OS.has_feature("web") and JavaScriptBridge.get_interface("document").fullscreenEnabled:
+		fullscreen.show()
+		fullscreen.pressed.connect(_toggle_fullscreen)
+	get_viewport().size_changed.connect(_layout)
+	_layout()
 	_refresh_records()
 	queue_redraw()
 
 
+func _layout() -> void:
+	records_button.position.x = 56. + _menu_offset()
+	queue_redraw()
+
+
+func _menu_offset() -> float:
+	var size := get_viewport_rect().size
+	return (size.x - 432.) * .5 - 32. if size.x < size.y else 0.
+
+
+func _toggle_fullscreen() -> void:
+	var window := get_window()
+	window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+
+
 func _process(delta: float) -> void:
+	# A browser can enter or exit fullscreen without changing the canvas size.
+	if fullscreen.visible:
+		fullscreen.text = "Exit full screen" if get_window().mode == Window.MODE_FULLSCREEN else "Full screen"
 	var was_game_over: bool = run.game_over
 	var steer := Input.get_axis("ui_left", "ui_right")
 	steer += float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
@@ -144,6 +168,7 @@ func _draw() -> void:
 		draw_rect(Rect2(26,26,288,46),ink)
 		label("Enter or tap to ride again",43,56,18)
 	elif not run.running or run.game_over:
+		draw_set_transform(Vector2(_menu_offset(), 0.))
 		draw_rect(Rect2(32,178,432,263),ink)
 		draw_rect(Rect2(32,178,5,263),gold)
 		label("COASTAL METROPOLIS   /   CITY RUN",56,217,17)
@@ -151,9 +176,15 @@ func _draw() -> void:
 		label("Press Enter or tap to ride again" if run.game_over else "Press Enter or tap to ride",56,319,20)
 		draw_string(font, Vector2(56,350),record_summary,HORIZONTAL_ALIGNMENT_LEFT,395,14,Color.WHITE)
 		draw_rect(Rect2(32,449,432,94),ink)
-		label("Left / Right or A / D     Hold to steer freely",56,475,16)
-		label("Up / W     Accelerate       Space     Brake",56,501,16)
-		label("Down / S     Wheelie       Esc     Pause",56,527,16)
+		if DisplayServer.is_touchscreen_available() or get_viewport_rect().size.aspect() < 1.:
+			label("Left thumb: slide to steer",56,475,20)
+			label("Right thumb: slide up for gas, then lift",56,501,20)
+			label("Slide down to brake, let go to coast",56,527,20)
+		else:
+			label("Left / Right or A / D     Hold to steer freely",56,475,16)
+			label("Up / W     Accelerate       Space     Brake",56,501,16)
+			label("Down / S     Wheelie       Esc     Pause",56,527,16)
+		draw_set_transform(Vector2.ZERO)
 	elif run.paused:
 		draw_rect(Rect2(32,200,380,116),ink)
 		label("PAUSED",56,250,34)

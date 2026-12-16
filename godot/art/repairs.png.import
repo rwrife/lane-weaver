@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://r824t2fmfbks"
 path.s3tc="res://.godot/imported/repairs.png-e7e9dd61552248a986c64e761b8c506e.s3tc.ctex"
+path.etc2="res://.godot/imported/repairs.png-e7e9dd61552248a986c64e761b8c506e.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://godot/art/repairs.png"
-dest_files=["res://.godot/imported/repairs.png-e7e9dd61552248a986c64e761b8c506e.s3tc.ctex"]
+dest_files=["res://.godot/imported/repairs.png-e7e9dd61552248a986c64e761b8c506e.s3tc.ctex", "res://.godot/imported/repairs.png-e7e9dd61552248a986c64e761b8c506e.etc2.ctex"]
 
 [params]
 

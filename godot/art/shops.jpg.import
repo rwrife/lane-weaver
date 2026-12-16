@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cx05uvyjdlg58"
 path.s3tc="res://.godot/imported/shops.jpg-a8ede3c0ebec38884bb58b1730aabc49.s3tc.ctex"
+path.etc2="res://.godot/imported/shops.jpg-a8ede3c0ebec38884bb58b1730aabc49.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://godot/art/shops.jpg"
-dest_files=["res://.godot/imported/shops.jpg-a8ede3c0ebec38884bb58b1730aabc49.s3tc.ctex"]
+dest_files=["res://.godot/imported/shops.jpg-a8ede3c0ebec38884bb58b1730aabc49.s3tc.ctex", "res://.godot/imported/shops.jpg-a8ede3c0ebec38884bb58b1730aabc49.etc2.ctex"]
 
 [params]
 
