@@ -33,6 +33,46 @@ class LaneMotion:
 		position = move_toward(position, float(target_lane), delta * lanes_per_second)
 
 
+class CityMotion:
+	const ROAD_LIMIT := 6.6
+	const MAX_HEADING := PI / 11.
+	const START_MINIMUM := 20.
+	const START_SPEED := 26.
+	const CRUISE_LIMIT := 42.
+	const TOP_SPEED := 60.
+	const RAMP_SECONDS := 150.
+
+	var x := 0.
+	var heading := 0.
+	var speed_mps := START_SPEED
+	var minimum_mps := START_MINIMUM
+	var forward_mps := START_SPEED
+	var traffic_mps := START_SPEED * .42
+
+	func tick(delta: float, elapsed: float, steer: float, throttle: bool, brake: bool) -> void:
+		minimum_mps = lerpf(START_MINIMUM, CRUISE_LIMIT, clampf(elapsed / RAMP_SECONDS, 0., 1.))
+		var cruise := minf(CRUISE_LIMIT, minimum_mps + START_SPEED - START_MINIMUM)
+		if brake:
+			speed_mps = maxf(minimum_mps, speed_mps - 18. * delta)
+		elif throttle:
+			speed_mps = minf(TOP_SPEED, speed_mps + 9. * delta)
+		else:
+			speed_mps = maxf(minimum_mps, move_toward(speed_mps, cruise, 4. * delta))
+		traffic_mps = cruise - minf(18., cruise * .58)
+
+		# Steering sets a bounded heading, never an accumulated turn angle.
+		var target := clampf(steer, -1., 1.) * MAX_HEADING
+		var rate := 15. if target == 0. or heading * target < 0. else 8.
+		var previous := heading
+		heading = move_toward(heading, target, MAX_HEADING * rate * delta)
+		var travel_angle := (previous + heading) * .5
+		x = clampf(x + speed_mps * sin(travel_angle) * delta, -ROAD_LIMIT, ROAD_LIMIT)
+		if absf(x) >= ROAD_LIMIT and heading * x > 0.:
+			heading = 0.
+			travel_angle = 0.
+		forward_mps = speed_mps * cos(travel_angle)
+
+
 class ScoreState:
 	var multiplier := 1
 	var score := 0
