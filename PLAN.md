@@ -1,9 +1,33 @@
 # Lane Weaver — PLAN
 
-**Migration in progress:** Godot 4.4.1 is the new engine target. The Unity
-architecture and milestones below describe the legacy project and outstanding
-feature requirements, not completed Godot functionality. Gameplay, records,
-accessibility, platform export, and release automation still need Godot ports.
+**[Play the city ride](https://rwrife.github.io/lane-weaver/)** |
+[Open backlog](https://github.com/rwrife/lane-weaver/issues?q=is%3Aissue+is%3Aopen)
+
+Lane Weaver is a 3D arcade motorcycle game in Godot 4.4.1. The focus is a
+believable, busy Coastal Metropolis where you can see a gap from the raised
+chase camera, pick your own line and know why a pass succeeded or failed.
+Polish this ride on the web and Windows before adding more locations.
+
+## Already playable
+
+- Steer continuously between cars or through empty parking bays. Let go to
+  straighten without snapping to a lane. Lean gets deeper at speed, but the
+  bike always points forward. Wheelies do not bypass collisions.
+- Start at 94 km/h. Traffic gets denser over 150 seconds as the minimum speed
+  climbs from 72 to 151 km/h. Brake to that floor or accelerate to 216 km/h.
+- Chain clean passes, crash into moving or parked traffic, and restart
+  immediately. A crash locks the score while the bike breaks apart and the
+  rider is thrown into moving traffic.
+- Review local personal bests and run history. Browser records live in site
+  storage, not in a shared account.
+
+The web build is live on GitHub Pages. Windows CI exports a **debug** build,
+not a published release. Neither proves native Android or iOS support.
+
+## Legacy reference
+
+<details>
+<summary>Original Unity design and milestones (not the active backlog)</summary>
 
 ## Scope and architecture
 
@@ -64,3 +88,5 @@ Layers (assembly definitions keep EditMode tests fast and engine-free where poss
 ## Explicit non-goals
 
 No licensed vehicles; no accounts, cloud, ads, IAP, analytics; no VR; no multiplayer; no open-world map in MVP; no Flutter, React Native, Expo, Kotlin Multiplatform, .NET MAUI, SpriteKit, Flame, or custom engines; no required motion sensors.
+
+</details>
