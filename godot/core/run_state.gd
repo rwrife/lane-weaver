@@ -9,6 +9,7 @@ const SPAWN_DISTANCE := 75.0
 const VEHICLE_COUNT := 18
 const LANE_SPEED := 3.0
 const CITY_VIEW := 154.0
+const CITY_START_MPS := 26.0
 
 class Vehicle:
 	var active := false
@@ -52,7 +53,7 @@ func start(seed: int, route: int) -> void:
 	for vehicle in vehicles:
 		vehicle.active = false
 	city = route == Routes.Route.COASTAL_METROPOLIS
-	speed_mps = 18.0
+	speed_mps = CITY_START_MPS if city else 18.0
 	if city:
 		spawn_vehicle(0 if seed % 2 == 0 else 2, 15.0)
 		_next_city_row = 38.0
@@ -92,7 +93,7 @@ func tick(delta: float) -> void:
 	if not running or paused or game_over:
 		return
 	elapsed += delta
-	speed_mps = Rules.speed(elapsed, 18.0, 0.35, 42.0)
+	speed_mps = Rules.speed(elapsed, CITY_START_MPS if city else 18.0, 0.35, 42.0)
 	distance += speed_mps * delta
 	# City cars move with the rider. Limit closing speed so even a two-lane
 	# change fits between the tightest rows at maximum density.
