@@ -19,6 +19,10 @@ func action(name: String) -> InputEventAction:
 
 
 func _initialize() -> void:
+	_test_game.call_deferred()
+
+
+func _test_game() -> void:
 	var path := "user://game-record-test-%d.json" % OS.get_process_id()
 	if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".tmp"):
 		push_error("Game record test path already exists")
@@ -27,10 +31,16 @@ func _initialize() -> void:
 	var scene = load("res://godot/main.tscn").instantiate()
 	scene.records = RecordStore.new(path)
 	root.add_child(scene)
-	scene._refresh_records()
 	check(scene.record_summary == "NO RECORDS YET", "empty history is shown")
+	scene.records_button.pressed.emit()
+	check(scene.history.visible and scene.history.status.text == "No completed runs yet.", "open empty history from title")
+	check(scene.history.get_global_rect().is_equal_approx(root.get_visible_rect()), "history fills the viewport")
 	scene._unhandled_input(action("ui_accept"))
-	check(scene.run.running, "accept starts a run")
+	check(not scene.run.running, "history prevents starting a run")
+	scene._unhandled_input(action("ui_cancel"))
+	check(not scene.history.visible and scene.records_button.visible, "cancel returns from history")
+	scene._unhandled_input(action("ui_accept"))
+	check(scene.run.running and not scene.records_button.visible, "accept starts a run and hides history access")
 	scene._unhandled_input(action("ui_left"))
 	check(scene.run.motion.target_lane == 0, "left changes lanes")
 	scene._unhandled_input(action("ui_cancel"))
@@ -62,6 +72,13 @@ func _initialize() -> void:
 	scene.run.spawn_vehicle(1, 0.0)
 	scene._process(0.0)
 	check(scene.records.load_book().value.runs.size() == 2, "subsequent run is saved")
+	check(scene.records_button.visible, "history can be opened after a run")
+	scene.records_button.pressed.emit()
+	var recent: TreeItem = scene.history.entries.get_root().get_first_child()
+	check(recent.get_text(2) == "0 m" and recent.get_next().get_text(2) == "123 m" \
+		and recent.get_next().get_text(4) == "100", "history shows saved runs newest first")
+	scene.history.back.pressed.emit()
+	check(not scene.history.visible and scene.run.game_over, "back returns to the game-over screen")
 	var full_book := {"schemaVersion": 1, "runs": []}
 	for i in range(RecordStore.MAX_RUNS):
 		full_book.runs.append({
@@ -86,6 +103,10 @@ func _initialize() -> void:
 	scene._refresh_records()
 	check(scene.record_summary == "RECORDS UNAVAILABLE" and scene.record_error.contains("unavailable"), \
 		"damaged history is not presented as empty")
+	scene.records_button.pressed.emit()
+	check(scene.history.status.text.contains("unavailable") and scene.history.entries.get_root() == null, \
+		"history clears stale rows and reports unreadable records")
+	scene.history.back.pressed.emit()
 	var bad_store := RecordStore.new("user://missing-game-record-dir-%d/records.json" % OS.get_process_id())
 	scene.records = bad_store
 	scene._unhandled_input(action("ui_accept"))
