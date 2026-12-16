@@ -27,7 +27,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var was_game_over: bool = run.game_over
-	run.tick(delta)
+	run.tick(delta, Input.is_action_pressed("ui_up") or Input.is_physical_key_pressed(KEY_W),
+		Input.is_action_pressed("ui_down") or Input.is_physical_key_pressed(KEY_S))
 	$Chase.present(run,delta)
 	if not was_game_over and run.game_over:
 		_save_run()
@@ -92,7 +93,6 @@ func _close_history() -> void:
 func _start_run() -> void:
 	records_button.hide()
 	run.start(randi(), RouteRules.Route.COASTAL_METROPOLIS)
-	$Chase.rider.rotation.z = 0.
 	$Chase.present(run,0.)
 
 
@@ -129,6 +129,9 @@ func _draw() -> void:
 		label("RUN OVER" if run.game_over else "LANE WEAVER",56,276,43)
 		label("Press Enter or tap to ride again" if run.game_over else "Press Enter or tap to ride",56,319,20)
 		draw_string(font, Vector2(56,350),record_summary,HORIZONTAL_ALIGNMENT_LEFT,395,14,Color.WHITE)
+		draw_rect(Rect2(32,449,432,68),ink)
+		label("Left / Right   Steer through open parking bays",56,476,16)
+		label("Hold Up / W   Accelerate     Down / S   Wheelie",56,502,16)
 	elif run.paused:
 		draw_rect(Rect2(32,200,380,116),ink)
 		label("PAUSED",56,250,34)
@@ -139,6 +142,10 @@ func _draw() -> void:
 		label("CITY RUN    /    %d m" % int(run.distance),43,54,17)
 		label("%d" % roundi(run.speed_mps*3.6),42,98,36)
 		label("km/h     %d pts" % run.score.score,121,94,17)
+		if run.speed_mps > RunState.CRUISE_LIMIT or run.wheelie > .1:
+			draw_rect(Rect2(26,117,252,32),ink)
+			label(("HIGH SPEED   " if run.speed_mps > RunState.CRUISE_LIMIT else "") + \
+				("WHEELIE" if run.wheelie > .1 else ""),43,139,15)
 	if not record_error.is_empty():
 		draw_rect(Rect2(18, 75, 1244, 40), Color("242b33"))
 		label(record_error, 32, 103, 18)

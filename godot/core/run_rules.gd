@@ -13,18 +13,20 @@ static func overlaps(a: Rect2, b: Rect2) -> bool:
 
 class LaneMotion:
 	var lane_count: int
+	var first_lane: int
 	var target_lane: int
 	var position: float
 
-	func _init(count: int, start: int) -> void:
-		assert(count > 0 and start >= 0 and start < count)
+	func _init(count: int, start: int, first: int = 0) -> void:
+		assert(count > 0 and start >= first and start < first + count)
 		lane_count = count
+		first_lane = first
 		target_lane = start
 		position = float(start)
 
 	func shift(direction: int) -> void:
 		assert(direction == -1 or direction == 1)
-		target_lane = clampi(target_lane + direction, 0, lane_count - 1)
+		target_lane = clampi(target_lane + direction, first_lane, first_lane + lane_count - 1)
 
 	func tick(delta: float, lanes_per_second: float) -> void:
 		assert(delta >= 0.0 and lanes_per_second > 0.0)

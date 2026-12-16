@@ -3,8 +3,12 @@
 **Migration in progress:** Open `project.godot` with Godot 4.4.1 to ride
 Coastal Metropolis from an elevated 3D chase camera. Moving traffic is present
 at the start; over 150 seconds the gaps narrow and more rows have two cars,
-always leaving a lane to take. Press Enter to start or restart, arrows to steer,
-and Escape to pause. Tap left/right to steer on touchscreens; touch pause and
+always leaving a lane to take. Press Enter to start or restart, Left/Right to
+steer, and Escape to pause. Use an extra shift on either side to pass in open
+parking bays; pull back out before a parked car. A run starts at 94 km/h.
+Hold Up or W to accelerate to 216 km/h, release to coast back to cruising
+speed. Hold Down or S to wheelie, release to land. Lifting the front wheel
+does not bypass collisions. Tap left/right to steer on touchscreens; touch pause and
 mobile operation are not yet verified. The motorcycle, rider, cars and street
 textures are original, bundled assets; their generators are under `tools/art`.
 Completed runs are saved locally and city personal bests are shown on
