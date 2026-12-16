@@ -5,9 +5,11 @@ preliminary Desert Canyon run. Press Enter to start or restart, arrows to steer,
 and Escape to pause. Tap left/right to steer on touchscreens; touch pause and
 mobile operation are not yet verified. Visual presentation is provisional.
 Completed runs are saved locally and Desert Canyon personal bests are shown on
-the start and game-over screens. The record store supports exporting validated
-text and restoring a validated backup file, but detailed history and
-import/export UI are not yet available. Record timestamps are Unix seconds; Unity draft saves are
+the start and game-over screens. Choose **Run history** on either screen to
+review saved runs newest first, with their route, completion time (UTC),
+distance, clean chain and score. The record store supports exporting validated
+text and restoring a validated backup file, but import/export and reset
+controls are not yet available. Unity draft saves are
 not automatically imported. Settings storage, route palettes and procedural
 audio are not yet connected to the scene. Route selection,
 accessibility and mobile exports remain unported. The Unity scaffold and draft

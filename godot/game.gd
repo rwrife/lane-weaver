@@ -3,6 +3,7 @@ extends Node2D
 const RunState = preload("res://godot/core/run_state.gd")
 const RouteRules = preload("res://godot/core/route_rules.gd")
 const RecordStore = preload("res://godot/core/record_store.gd")
+const RunHistory = preload("res://godot/presentation/run_history.gd")
 const WIDTH := 1280.0
 const HEIGHT := 720.0
 const HORIZON := 215.0
@@ -14,9 +15,14 @@ var record_error := ""
 var record_summary := ""
 var font: Font
 
+@onready var records_button: Button = $RecordsButton
+@onready var history: RunHistory = $RunHistory
+
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
+	records_button.pressed.connect(_open_history)
+	history.back_requested.connect(_close_history)
 	_refresh_records()
 	queue_redraw()
 
@@ -26,6 +32,7 @@ func _process(delta: float) -> void:
 	run.tick(delta)
 	if not was_game_over and run.game_over:
 		_save_run()
+		records_button.show()
 	queue_redraw()
 
 
@@ -73,10 +80,29 @@ func _record_failed(message: String) -> void:
 	push_warning(record_error)
 
 
+func _open_history() -> void:
+	records_button.hide()
+	history.open(records)
+
+
+func _close_history() -> void:
+	history.hide()
+	records_button.show()
+
+
+func _start_run() -> void:
+	records_button.hide()
+	run.start(randi(), RouteRules.Route.DESERT_CANYON)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if history.visible:
+		if event.is_action_pressed("ui_cancel"):
+			_close_history()
+		return
 	if event.is_action_pressed("ui_accept"):
 		if not run.running or run.game_over:
-			run.start(randi(), RouteRules.Route.DESERT_CANYON)
+			_start_run()
 		elif run.paused:
 			run.toggle_pause()
 	elif event.is_action_pressed("ui_cancel"):
@@ -87,7 +113,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		run.shift(1)
 	elif event is InputEventScreenTouch and event.pressed:
 		if not run.running or run.game_over:
-			run.start(randi(), RouteRules.Route.DESERT_CANYON)
+			_start_run()
 		elif not run.paused:
 			run.shift(-1 if event.position.x < WIDTH * 0.5 else 1)
 
