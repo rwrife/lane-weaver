@@ -88,16 +88,18 @@ func _ready() -> void:
 		var block := Node3D.new()
 		add_child(block)
 		blocks.append(block)
-		for key in batches:
-			var data: Array = batches[key]
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_colors = true
-			mm.mesh = pieces[key]
-			mm.instance_count = data.size()
-			for j in range(data.size()):
-				mm.set_instance_transform(j,data[j][0])
-				mm.set_instance_color(j,data[j][1])
+	# Both looping blocks use the same geometry and instance buffers.
+	for key in batches:
+		var data: Array = batches[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = pieces[key]
+		mm.instance_count = data.size()
+		for j in range(data.size()):
+			mm.set_instance_transform(j,data[j][0])
+			mm.set_instance_color(j,data[j][1])
+		for block in blocks:
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = mm
 			block.add_child(node)
