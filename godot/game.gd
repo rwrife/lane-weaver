@@ -190,7 +190,7 @@ func _draw() -> void:
 	else:
 		draw_rect(Rect2(26,26,268,105),ink)
 		draw_rect(Rect2(26,26,4,105),gold)
-		label("CITY RUN    /    %d m" % int(run.distance),43,54,17)
+		label("CITY  /  %d m" % int(run.distance),43,54,17)
 		label("%d" % roundi(run.speed_mps*3.6),42,98,36)
 		label("km/h",120,95,16)
 		draw_string(font,Vector2(169,94),"%d pts" % run.score.score,HORIZONTAL_ALIGNMENT_RIGHT,108,16)
@@ -211,8 +211,10 @@ func _draw() -> void:
 		if DisplayServer.is_touchscreen_available():
 			draw_rect(BRAKE_PAD,accent if brake_touch >= 0 else ink)
 			draw_rect(GAS_PAD,gold if gas_touch >= 0 else ink)
-			label("BRAKE",72,657,21)
-			label("GAS",1150,657,21)
+			draw_string(font,Vector2(BRAKE_PAD.position.x,657),"BRAKE",HORIZONTAL_ALIGNMENT_CENTER,
+				BRAKE_PAD.size.x,21,ink if brake_touch >= 0 else Color.WHITE)
+			draw_string(font,Vector2(GAS_PAD.position.x,657),"GAS",HORIZONTAL_ALIGNMENT_CENTER,
+				GAS_PAD.size.x,21,ink if gas_touch >= 0 else Color.WHITE)
 	if not record_error.is_empty():
 		draw_rect(Rect2(18, 75, 1244, 40), Color("242b33"))
 		label(record_error, 32, 103, 18)
