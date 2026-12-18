@@ -15,6 +15,8 @@ Polish this ride on the web and Windows before adding more locations.
   bike always points forward. Wheelies do not bypass collisions.
 - Start at 94 km/h. Traffic gets denser over 150 seconds as the minimum speed
   climbs from 72 to 151 km/h. Brake to that floor or accelerate to 216 km/h.
+- Hear the bike rev with speed and throttle. Close overtakes sound on the
+  side of each passing car, including both sides when splitting a gap.
 - Chain clean passes, crash into moving or parked traffic, and restart
   immediately. A crash locks the score while the bike breaks apart and the
   rider is thrown into moving traffic.
@@ -40,8 +42,8 @@ Neither proves native Android or iOS support.
 
 ## [Next: finish the player experience and delivery](https://github.com/rwrife/lane-weaver/issues?q=is%3Aissue+is%3Aopen+label%3A%22priority%3A+next%22)
 
-- [#6](https://github.com/rwrife/lane-weaver/issues/6) Connect engine,
-  pass-by and city sounds to the ride and saved volume controls.
+- [#6](https://github.com/rwrife/lane-weaver/issues/6) Refine city ambience,
+  expose the saved audio controls and verify the mix on web and Windows.
 - [#5](https://github.com/rwrife/lane-weaver/issues/5) Let players back up,
   restore and reset local records from Run history.
 - [#50](https://github.com/rwrife/lane-weaver/issues/50) Test the actual

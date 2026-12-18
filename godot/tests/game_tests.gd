@@ -2,6 +2,7 @@ extends SceneTree
 
 const RouteRules = preload("res://godot/core/route_rules.gd")
 const RecordStore = preload("res://godot/core/record_store.gd")
+const SettingsStore = preload("res://godot/core/settings_store.gd")
 var failures := 0
 
 
@@ -20,6 +21,25 @@ func action(name: String) -> InputEventAction:
 
 func _initialize() -> void:
 	_test_game.call_deferred()
+
+
+func test_ride_audio(scene) -> void:
+	var audio = scene.audio
+	check(audio.engine.playing and audio.engine.volume_linear == 0. and audio.music.volume_linear == 0.,
+		"starting a ride honors saved mute")
+	audio.set_volumes(.3, .5, false)
+	scene.run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	scene.run.ride.x = -1.6
+	scene.run.spawn_vehicle(1, 15.)
+	scene._process(1.)
+	check(audio.engine.volume_linear > 0. and audio.passes[0].playing and audio.passes[1].playing,
+		"both cars in a split sound over the engine")
+	scene._unhandled_input(action("ui_cancel"))
+	check(audio.engine.stream_paused and audio.music.stream_paused and audio.passes[0].stream_paused,
+		"pause freezes the engine, background and current pass")
+	scene._unhandled_input(action("ui_accept"))
+	check(audio.engine.playing and not audio.engine.stream_paused and not audio.passes[0].stream_paused,
+		"resume continues the ride mix")
 
 
 func test_lean(scene) -> void:
@@ -193,13 +213,19 @@ func test_turn_signal(scene) -> void:
 
 func _test_game() -> void:
 	var path := "user://game-record-test-%d.json" % OS.get_process_id()
-	if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".tmp"):
-		push_error("Game record test path already exists")
-		quit(1)
-		return
+	var settings_path := "user://game-settings-test-%d.json" % OS.get_process_id()
+	for file in [path, settings_path]:
+		if FileAccess.file_exists(file) or FileAccess.file_exists(file + ".tmp"):
+			push_error("Game test path already exists")
+			quit(1)
+			return
 	root.size = Vector2i(1280, 720)
 	var scene = load("res://godot/main.tscn").instantiate()
 	scene.records = RecordStore.new(path)
+	scene.settings = SettingsStore.new(settings_path)
+	var mix := SettingsStore.defaults()
+	mix.muteAll = true
+	check(scene.settings.save_settings(mix).ok, "prepare muted start")
 	root.add_child(scene)
 	check(scene.record_summary == "NO RECORDS YET", "empty history is shown")
 	scene.records_button.pressed.emit()
@@ -211,6 +237,8 @@ func _test_game() -> void:
 	check(not scene.history.visible and scene.records_button.visible, "cancel returns from history")
 	scene._unhandled_input(action("ui_accept"))
 	check(scene.run.running and not scene.records_button.visible, "accept starts a run and hides history access")
+	test_ride_audio(scene)
+	scene._start_run()
 	var chase = scene.get_node("Chase")
 	check(scene.run.city and chase.camera.position.y > 1.65 and chase.camera.position.z > 0,
 		"city ride starts with the camera above and behind the rider")
@@ -274,6 +302,8 @@ func _test_game() -> void:
 	scene.run.score.clean_pass(100)
 	scene.run.spawn_vehicle(1, 0.0)
 	scene._process(0.0)
+	check(not scene.audio.engine.playing and not scene.audio.music.playing and scene.audio.effects.playing,
+		"impact replaces the running mix")
 	var book: Dictionary = scene.records.load_book()
 	check(book.ok and book.value.runs.size() == 1, "completed run is persisted")
 	if book.ok and book.value.runs.size() == 1:
@@ -289,6 +319,7 @@ func _test_game() -> void:
 		"impact swaps the riding model for the crash before showing results")
 	scene._unhandled_input(action("ui_accept"))
 	check(chase.crash == null and chase.rider.visible, "instant retry clears the impact scene")
+	check(not scene.audio.effects.playing and scene.audio.engine.playing, "instant retry cuts off the impact and restarts the engine")
 	scene.run.start(30,RouteRules.Route.COASTAL_METROPOLIS)
 	scene.run.spawn_vehicle(1, 2.98)
 	scene._process(0.0)
@@ -349,6 +380,9 @@ func _test_game() -> void:
 	check(not scene.record_error.is_empty(), "write failure is visible")
 	scene.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(settings_path))
+	# Let the mixer release the final crash playback before the test tree exits.
+	await create_timer(.2).timeout
 	if failures == 0:
 		print("Godot game scene tests passed")
 	quit(1 if failures else 0)

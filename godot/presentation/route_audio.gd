@@ -2,23 +2,32 @@ extends Node
 
 const Routes = preload("res://godot/presentation/route_presentation.gd")
 const Synth = preload("res://godot/presentation/procedural_audio.gd")
+const State = preload("res://godot/core/run_state.gd")
 
 var music := AudioStreamPlayer.new()
 var engine := AudioStreamPlayer.new()
 var effects := AudioStreamPlayer.new()
+var passes: Array[AudioStreamPlayer] = [AudioStreamPlayer.new(), AudioStreamPlayer.new()]
+var pass_gains: Array[float] = [1., 1.]
 var music_volume := 0.65
 var sfx_volume := 0.7
 var muted := false
-var running := false
-var pass_sound: AudioStreamWAV
+var engine_gain := 0.
+var engine_load := 0.
+var impact_sound: AudioStreamWAV
 var lane_sound: AudioStreamWAV
 var effect_gain := 1.0
 
 
 func _init() -> void:
+	# Web sample playback recreates the source at each loop, resetting the revs.
+	engine.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+	music.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(music)
 	add_child(engine)
 	add_child(effects)
+	for player in passes:
+		add_child(player)
 
 
 func configure(route: int, new_music_volume: float, new_sfx_volume: float, mute_all: bool) -> bool:
@@ -28,16 +37,13 @@ func configure(route: int, new_music_volume: float, new_sfx_volume: float, mute_
 	var definition := Routes.for_route(route)
 	if definition.is_empty():
 		return false
-	music_volume = clampf(new_music_volume, 0.0, 1.0)
-	sfx_volume = clampf(new_sfx_volume, 0.0, 1.0)
-	muted = mute_all
 	music.stream = Synth.tone(definition.ambientHz, 2.0, definition.ambientNoise)
-	engine.stream = Synth.tone(72.0, 0.5, 0.22)
-	pass_sound = Synth.sweep(0.32, 780.0, 150.0)
+	engine.stream = Synth.motorcycle()
+	passes[0].stream = Synth.car_pass(false)
+	passes[1].stream = Synth.car_pass(true)
+	impact_sound = Synth.impact()
 	lane_sound = Synth.sweep(0.09, 520.0, 360.0)
-	_apply_volumes()
-	music.play()
-	engine.play()
+	set_volumes(new_music_volume, new_sfx_volume, mute_all)
 	return true
 
 
@@ -48,18 +54,46 @@ func set_volumes(new_music_volume: float, new_sfx_volume: float, mute_all: bool)
 	_apply_volumes()
 
 
-func set_engine_speed(speed: float, is_running: bool) -> void:
-	running = is_running
-	engine.pitch_scale = lerpf(0.82, 1.65, clampf((speed - 18.0) / 24.0, 0.0, 1.0))
-	_apply_volumes()
+func start_ride(speed: float) -> void:
+	effects.stop()
+	for player in passes:
+		player.stop()
+	engine_load = 0.
+	update_engine(speed, 0., 0.)
+	music.play()
+	engine.play()
 
 
-func play_pass() -> void:
-	if pass_sound == null:
-		push_error("Route audio must be configured before playing effects")
-		return
-	effect_gain = 1.0
-	effects.stream = pass_sound
+func update_engine(speed: float, throttle: float, delta: float) -> void:
+	engine_load = move_toward(engine_load, throttle, delta * 8.)
+	var pace := clampf(inverse_lerp(18., State.HIGH_LIMIT, speed), 0., 1.)
+	engine.pitch_scale = lerpf(.82, 2.3, pace) + .09 * engine_load
+	engine_gain = .21 + .09 * pace + .12 * engine_load
+	engine.volume_linear = 0. if muted else sfx_volume * engine_gain
+
+
+func play_pass(offset_x: float, closing_mps: float) -> void:
+	var side := int(offset_x > 0.)
+	var pace := clampf(closing_mps / 48., 0., 1.)
+	var proximity := 1. - smoothstep(State.CITY_CONTACT, State.PASS_RANGE, absf(offset_x))
+	pass_gains[side] = .55 + .27 * proximity + .18 * pace
+	passes[side].pitch_scale = lerpf(.8, 1.45, pace)
+	passes[side].volume_linear = 0. if muted else sfx_volume * pass_gains[side]
+	passes[side].play()
+
+
+func set_paused(paused: bool) -> void:
+	for player: AudioStreamPlayer in get_children():
+		player.stream_paused = paused
+
+
+func crash() -> void:
+	music.stop()
+	engine.stop()
+	for player in passes:
+		player.stop()
+	effects.stream = impact_sound
+	effect_gain = 1.
 	_apply_volumes()
 	effects.play()
 
@@ -75,6 +109,8 @@ func play_lane_change() -> void:
 
 
 func _apply_volumes() -> void:
-	music.volume_linear = 0.0 if muted else music_volume
-	engine.volume_linear = 0.0 if muted or not running else sfx_volume * 0.22
+	music.volume_linear = 0.0 if muted else music_volume * .16
+	engine.volume_linear = 0.0 if muted else sfx_volume * engine_gain
 	effects.volume_linear = 0.0 if muted else sfx_volume * effect_gain
+	for side in range(passes.size()):
+		passes[side].volume_linear = 0. if muted else sfx_volume * pass_gains[side]
