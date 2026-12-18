@@ -59,18 +59,38 @@ func test_city_controls() -> void:
 func test_split_row() -> void:
 	for fps in [30, 60, 120]:
 		var run := RunState.new()
+		var passes: Array[float] = []
+		run.car_passed.connect(func(offset: float, _speed: float): passes.append(offset))
 		run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
 		run.spawn_vehicle(1, 15.)
 		for frame in range(fps * 2):
 			run.tick(1. / fps, 0., 0., -1. if frame < fps / 4. else 0.)
 		check(not run.game_over and run.score.clean_pass_chain == 2 and absf(run.player_x + 1.6) < .2,
 			"hold a line between two adjacent cars and score both passes at %d fps" % fps)
+		check(passes.size() == 2 and passes.min() < 0. and passes.max() > 0.,
+			"each side of a split produces one pass at %d fps" % fps)
 		run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
 		run.spawn_vehicle(1, 15.)
 		run.tick(.25, 0., 0., -1.)
 		run.tick(.65)
 		run.tick(.5, 0., 0., 1.)
 		check(run.game_over and run.score.crashed, "cutting back while alongside clips the car")
+
+
+func test_pass_events() -> void:
+	var run := RunState.new()
+	var passes: Array[Vector2] = []
+	run.car_passed.connect(func(offset: float, speed: float): passes.append(Vector2(offset, speed)))
+	run.start(31, RouteRules.Route.COASTAL_METROPOLIS)
+	run.ride.x = -RunState.LANE_WIDTH
+	run.tick(1.1)
+	check(passes.is_empty(), "a distant overtake is silent")
+	run.tick(1.)
+	check(passes.is_empty(), "passing a parked car is not a traffic overtake")
+	run.start(31, RouteRules.Route.COASTAL_METROPOLIS)
+	run.tick(1.5, 1.)
+	check(passes.size() == 1 and is_equal_approx(passes[0].x, RunState.LANE_WIDTH)
+		and passes[0].y > 20., "a long frame reports the side and closing speed of the pass once")
 
 
 func test_divider_camping() -> void:
@@ -96,6 +116,7 @@ func test_divider_camping() -> void:
 func _initialize() -> void:
 	test_city_controls()
 	test_split_row()
+	test_pass_events()
 	test_divider_camping()
 	var run := RunState.new()
 	run.start(123, RouteRules.Route.DESERT_CANYON)
