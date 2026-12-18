@@ -1,6 +1,5 @@
 extends Node3D
 
-const Audio = preload("res://godot/presentation/procedural_audio.gd")
 var fire := ShaderMaterial.new()
 var flash := OmniLight3D.new()
 var plumes: Array[MeshInstance3D] = []
@@ -42,10 +41,6 @@ func _ready() -> void:
 	sparks.mesh = spark
 	add_child(sparks)
 	sparks.emitting = true
-	var sound := AudioStreamPlayer.new()
-	sound.stream = Audio.impact()
-	add_child(sound)
-	sound.play()
 	advance(0.)
 
 

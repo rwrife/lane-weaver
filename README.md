@@ -63,8 +63,9 @@ articulated rider.
 The record store supports exporting validated
 text and restoring a validated backup file, but import/export and reset
 controls are not yet available. Unity draft saves are
-not automatically imported. Settings storage, route palettes and route
-audio are not yet connected to the scene. Route selection,
+not automatically imported. The city ride synthesizes motorcycle revs,
+stereo pass-bys and impact sounds in Godot. It reads saved volume and
+mute settings, but there is no settings menu yet. Route palettes, route selection,
 accessibility and mobile exports remain unported. The Unity scaffold and draft
 work remain for reference, and its legacy
 release workflow does not export the Godot project. Run headless checks with

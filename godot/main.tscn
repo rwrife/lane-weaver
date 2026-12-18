@@ -1,15 +1,19 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://godot/game.gd" id="1"]
 [ext_resource type="PackedScene" path="res://godot/presentation/run_history.tscn" id="2"]
 [ext_resource type="Script" path="res://godot/presentation/chase_view.gd" id="3"]
 [ext_resource type="Script" path="res://godot/presentation/ride_controls.gd" id="4"]
+[ext_resource type="Script" path="res://godot/presentation/route_audio.gd" id="5"]
 
 [node name="LaneWeaver" type="Node2D"]
 script = ExtResource("1")
 
 [node name="Chase" type="Node3D" parent="."]
 script = ExtResource("3")
+
+[node name="RouteAudio" type="Node" parent="."]
+script = ExtResource("5")
 
 [node name="RideControls" type="Node2D" parent="."]
 visible = false
