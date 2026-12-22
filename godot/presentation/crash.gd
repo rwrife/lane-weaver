@@ -3,7 +3,9 @@ extends Node3D
 const State = preload("res://godot/core/run_state.gd")
 const Wreckage = preload("res://godot/presentation/wreckage.gd")
 const Burst = preload("res://godot/presentation/impact_burst.gd")
-const DURATION := 4.4
+const DURATION := 5.6
+const PUNT_GAP := .4
+const SETTLE := 2.5
 const REACTION := .3
 const BRAKING := 17.
 const BLAST_GAP := .13
@@ -20,6 +22,8 @@ class TrafficBody extends AnimatableBody3D:
 	var brakes := false
 	var doomed := false
 	var tanker := false
+	# Ploughs through the pile-up to reach the rider.
+	var unstoppable := false
 
 signal exploded(tanker: bool)
 
@@ -38,7 +42,9 @@ var camera_fov: float
 var impact: Vector3
 var side: float
 var burst: Burst
-var deflected := false
+var punts := 0
+var next_punt := .5
+var next_arrival := 1.2
 
 
 func launch(run: State, bike: Node3D, cars: Array[Node3D], pool: Wreckage, camera: Camera3D) -> void:
@@ -98,9 +104,15 @@ func _continue_traffic(run: State, cars: Array[Node3D]) -> void:
 func _trailing_car(lane: int, z: float, speed: float) -> void:
 	if wreckage.spares.size() < 4:
 		return
+	_late_car(State.lane_x(lane), z, speed)
+
+
+func _late_car(x: float, z: float, speed: float) -> TrafficBody:
 	var spare := wreckage.borrow()
-	spare.model.position = Vector3(State.lane_x(lane), 0, z)
-	_add_car(spare.model, speed).spare = spare
+	spare.model.position = Vector3(x, 0, z)
+	var body := _add_car(spare.model, speed)
+	body.spare = spare
+	return body
 
 
 func _car_shape(body: PhysicsBody3D) -> void:
@@ -155,16 +167,18 @@ func _explode(body: TrafficBody, away: float, speed: float) -> void:
 	var reach := torso.position - at
 	if age > .3 and Vector2(reach.x, reach.z).length() < BLAST_RADIUS:
 		for limb: RigidBody3D in limbs.values():
-			limb.apply_central_impulse(Vector3(-signf(torso.position.x) * 2.5, 4.6, -2.) * limb.mass)
+			limb.apply_central_impulse(Vector3(-signf(torso.position.x) * 2.5, 6.5, -2.) * limb.mass)
 
 
 func _pile_up() -> void:
-	if age < next_blast or wreckage.spares.is_empty():
+	if age < next_blast or wreckage.spares.size() < 2:
 		return
 	for body in moving:
 		if body.doomed:
 			_explode(body, -side, maxf(8., body.speed))
 			return
+		if body.unstoppable:
+			continue
 		for flight in wreckage.flights:
 			if flight.parked or flight.center.y > 2.4:
 				continue
@@ -220,7 +234,7 @@ func _break_apart(bike: Node3D, speed: float) -> void:
 			limbs[part.name] = body
 			body.mass = 6. if part.name == &"Torso" else 1.5
 			body.angular_velocity = Vector3(-4.6,side*1.2,rng.randf_range(-2.,2.))
-			body.linear_velocity = Vector3(side*2.9,5.4,-(7.+speed*.115))
+			body.linear_velocity = Vector3(side*2.4,9.5,-(8.+speed*.13))
 			body.linear_velocity += body.angular_velocity.cross(body.position-impact-Vector3.UP)
 			if part.name.ends_with("Forearm"):
 				body.linear_velocity += Vector3(signf(part.position.x)*3.5,2.2,-2.)
@@ -228,32 +242,52 @@ func _break_apart(bike: Node3D, speed: float) -> void:
 				body.linear_velocity += Vector3(signf(part.position.x)*1.7,-.5,3.5)
 			body.linear_damp = .43
 			body.angular_damp = .85
-			body.contact_monitor = true
-			body.max_contacts_reported = 4
-			body.body_entered.connect(_on_contact)
+			body.physics_material_override = PhysicsMaterial.new()
+			body.physics_material_override.bounce = .5
 	torso = limbs.Torso
-	_joint(torso,limbs.Helmet,bike.to_global(Vector3(0,1.29,-.37)),.48)
+	_joint(torso,limbs.Helmet,bike.to_global(Vector3(0,1.335,-.14)),.48)
 	for s in [-1,1]:
 		var prefix := "Left" if s < 0 else "Right"
 		var arm: RigidBody3D = limbs[prefix+"Arm"]
 		var thigh: RigidBody3D = limbs[prefix+"Thigh"]
-		_joint(torso,arm,bike.to_global(Vector3(.188*s,1.21,-.23)),1.6)
-		_joint(arm,limbs[prefix+"Forearm"],bike.to_global(Vector3(.295*s,1.03,-.216)),1.25)
-		_joint(torso,thigh,bike.to_global(Vector3(.11*s,.865,.197)),1.28)
-		_joint(thigh,limbs[prefix+"Shin"],bike.to_global(Vector3(.192*s,.63,-.08)),1.65)
+		_joint(torso,arm,bike.to_global(Vector3(.192*s,1.262,-.075)),1.6)
+		_joint(arm,limbs[prefix+"Forearm"],bike.to_global(Vector3(.345*s,1.092,-.19)),1.25)
+		_joint(torso,thigh,bike.to_global(Vector3(.095*s,.955,.305)),1.28)
+		_joint(thigh,limbs[prefix+"Shin"],bike.to_global(Vector3(.232*s,.755,-.05)),1.65)
 
 
-func _on_contact(body: Node) -> void:
-	# Deflect the rider up over the hood rather than pinning them to a flat bumper.
-	if body is TrafficBody and not deflected and age > .5 and age < DURATION:
-		deflected = true
-		_deflect.call_deferred()
+func _punt_rider() -> void:
+	# Anything that reaches the rider kicks them skyward and blows up for it.
+	if age < next_punt or age > DURATION - 1.3:
+		return
+	for body in moving:
+		if _reaches_rider(body.position):
+			body.doomed = true
+			_punt()
+			return
+	for flight in wreckage.flights:
+		if not flight.parked and flight.velocity.length() > 4. and _reaches_rider(flight.center):
+			_punt()
+			return
+	# Never let the rider lie still: send in another late driver.
+	if torso.position.y < 1. and age > next_arrival and not wreckage.spares.is_empty():
+		next_arrival = age + .7
+		_late_car(torso.position.x,torso.position.z + 13.,maxf(34.,traffic_speed * 2.)).unstoppable = true
 
 
-func _deflect() -> void:
+func _reaches_rider(at: Vector3) -> bool:
+	var gap := torso.position - at
+	return absf(gap.x) < 1.6 and absf(gap.z) < 2.9 and gap.y < 2.1
+
+
+func _punt() -> void:
+	punts += 1
+	next_punt = age + PUNT_GAP
+	var spin := Vector3(-9.,side * 5.,side * 4.)
+	var kick := Vector3(-torso.position.x * .7,9.5 + minf(punts,3.),-5.)
 	for limb: RigidBody3D in limbs.values():
-		limb.apply_central_impulse(Vector3(-side*3.,6.2,-1.) * limb.mass)
-	torso.apply_torque_impulse(Vector3(-2.,0.,1.))
+		limb.linear_velocity = kick + spin.cross(limb.position - torso.position)
+		limb.angular_velocity = spin
 
 
 func _joint(a: RigidBody3D, b: RigidBody3D, pivot: Vector3, swing: float) -> void:
@@ -268,20 +302,27 @@ func _joint(a: RigidBody3D, b: RigidBody3D, pivot: Vector3, swing: float) -> voi
 
 func _physics_process(delta: float) -> void:
 	age += delta
+	if age >= DURATION:
+		# The result is final, but let a rider in midair come down.
+		if age >= DURATION + SETTLE:
+			for child in get_children():
+				if child is RigidBody3D:
+					child.freeze = true
+			set_physics_process(false)
+		return
 	for body in moving:
 		if body.brakes and age > REACTION:
 			body.speed = move_toward(body.speed, 0., BRAKING * delta)
 		body.position.z -= body.speed * delta
+		# Late arrivals swerve at the rider: spectacle beats good driving here.
+		if body.spare and body.position.z > torso.position.z:
+			body.position.x = move_toward(body.position.x,clampf(torso.position.x,-5.5,5.5),6. * delta)
 		body.model.position = body.position
 		body.model.visible = body.position.z < 5. and body.position.z > -State.CITY_VIEW
+	_punt_rider()
 	_pile_up()
 	if burst:
 		burst.advance(age)
-	if age >= DURATION:
-		for child in get_children():
-			if child is RigidBody3D:
-				child.freeze = true
-		set_physics_process(false)
 
 
 func follow(camera: Camera3D) -> void:
@@ -290,7 +331,7 @@ func follow(camera: Camera3D) -> void:
 	var offset := Vector3(-side*4.4,4.3,6.6)
 	var eye := focus + offset
 	eye.x = clampf(eye.x,-7.,7.)
-	eye.y = clampf(eye.y,4.,7.)
+	eye.y = clampf(eye.y,4.,10.)
 	camera.position = camera_origin.lerp(eye,reveal)
 	camera.fov = lerpf(camera_fov,61.,reveal)
 	camera.look_at(focus.lerp(impact+Vector3(0,.96,-1.),(1.-reveal)*.65),Vector3.UP)
