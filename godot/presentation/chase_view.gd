@@ -20,6 +20,9 @@ var crash: Crash
 var reduced_motion := false
 var trauma := 0.
 var ride_distance := 0.
+var rush := 0.
+var flame := MeshInstance3D.new()
+var flame_light := OmniLight3D.new()
 @onready var wreckage := Wreckage.new()
 @onready var speed_fx := ColorRect.new()
 var shutter := ShaderMaterial.new()
@@ -32,6 +35,7 @@ func _ready() -> void:
 	add_child(rider)
 	wheels.append(rider.find_child("RearWheel",true,false))
 	wheels.append(rider.find_child("FrontWheel",true,false))
+	_add_flame()
 	var film := CanvasLayer.new()
 	film.layer = -1
 	add_child(film)
@@ -104,6 +108,39 @@ func _present_change(i: int, vehicle: State.Vehicle) -> void:
 	cars[i].rotation.y = -direction * sin(PI * turn) * deg_to_rad(4.)
 
 
+func _add_flame() -> void:
+	var exhaust := rider.find_child("Exhaust",true,false) as MeshInstance3D
+	var cone := CylinderMesh.new()
+	cone.top_radius = .085
+	cone.bottom_radius = .012
+	cone.height = 1.15
+	cone.cap_top = false
+	cone.cap_bottom = false
+	var burn := ShaderMaterial.new()
+	burn.shader = preload("res://godot/presentation/exhaust_flame.gdshader")
+	cone.material = burn
+	flame.mesh = cone
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.rotation.x = -PI * .5
+	var bounds := exhaust.get_aabb()
+	flame.position = Vector3(bounds.get_center().x, bounds.get_center().y, bounds.end.z + .5)
+	flame_light.light_color = Color("ff9a52")
+	flame_light.omni_range = 4.5
+	flame_light.position.y = -.4
+	flame.add_child(flame_light)
+	exhaust.add_child(flame)
+
+
+func _present_boost(run: State, delta: float) -> void:
+	if run.distance == 0.:
+		rush = 0.
+	elif not run.paused:
+		rush = move_toward(rush, float(run.boosting), delta * (5. if run.boosting else 2.2))
+	flame.visible = rush > .02
+	flame_light.light_energy = 1.1 * rush
+	(flame.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("power", rush)
+
+
 func smash(run: State, index: int, offset_x: float) -> void:
 	var side := signf(offset_x)
 	if absf(offset_x) < .25:
@@ -143,6 +180,7 @@ func present(state: State, delta: float) -> void:
 	var x := run.player_x
 	var pace := clampf((run.speed_mps-18.)/(State.HIGH_LIMIT-18.),0.,1.)
 	_lean(run, pace, delta)
+	_present_boost(run, delta)
 	var rear := wheels[0].position
 	var pitch := smoothstep(0.,1.,run.wheelie) * .56
 	var yaw := Basis(Vector3.UP, -run.ride.heading) if run.city else Basis.IDENTITY
@@ -156,10 +194,10 @@ func present(state: State, delta: float) -> void:
 		wheel.rotation.x = fmod(-run.distance/.322,TAU)
 	street.scroll(run.distance)
 	speed_fx.visible = state.running and not run.paused and not run.game_over and pace > .08
-	shutter.set_shader_parameter("pace",pace)
+	shutter.set_shader_parameter("pace",pace + rush * (.35 if reduced_motion else 1.3))
 	# Keep the road around the bike visible on a tall phone without stretching it.
 	var narrow := 1. - smoothstep(.45, 1.35, get_viewport().get_visible_rect().size.aspect())
-	camera.fov = lerpf(46.5,53.,pace) + narrow * 38.
+	camera.fov = lerpf(46.5,53.,pace) + rush * (3. if reduced_motion else 11.) + narrow * (38. - rush * 6.)
 	var offset := .48 + pitch * 1.95 + bank * (.25 + .15 * pace)
 	camera.position = Vector3(clampf(x*.92+offset,-6.57,6.57),2.24+.008*pace*sin(run.distance*.91)+pitch*.65,3.53+pitch*.58)
 	camera.look_at(Vector3(x*.95-bank*.32,.73+pitch*.54,-1.34),Vector3.UP)

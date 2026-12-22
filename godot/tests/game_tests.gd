@@ -236,6 +236,31 @@ func test_wreckage(scene) -> void:
 	check(chase.wreckage.flights.is_empty() and not struck.visible, "retry clears the wreckage")
 
 
+func test_boost_controls(scene) -> void:
+	for use_touch in [false, true]:
+		scene._start_run()
+		scene.run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+		var press := func():
+			if use_touch:
+				touch(scene, 3, scene.controls.to_global(scene.controls.BOOST.get_center()))
+			else:
+				scene._unhandled_input(action("boost"))
+		press.call()
+		check(not scene.run.boosting, "an empty boost does nothing")
+		scene.run.boost = 1.
+		scene._unhandled_input(action("ui_cancel"))
+		press.call()
+		check(not scene.run.boosting and scene.run.paused, "boost cannot start while paused")
+		scene._unhandled_input(action("ui_accept"))
+		check(not scene.run.boosting, "resuming with Enter does not spend the boost")
+		press.call()
+		scene._process(.2)
+		check(scene.run.boosting and scene.get_node("Chase").flame.visible, "a full boost lights the exhaust")
+	scene._start_run()
+	scene._process(0.)
+	check(not scene.get_node("Chase").flame.visible and scene.hud.popups.is_empty(), "retry puts the boost out")
+
+
 func _test_game() -> void:
 	var path := "user://game-record-test-%d.json" % OS.get_process_id()
 	var settings_path := "user://game-settings-test-%d.json" % OS.get_process_id()
@@ -318,6 +343,7 @@ func _test_game() -> void:
 	test_screen_sizes(scene)
 	test_turn_signal(scene)
 	test_wreckage(scene)
+	test_boost_controls(scene)
 	scene.run.start(123, RouteRules.Route.DESERT_CANYON)
 	scene.run.spawn_vehicle(1, 0.0)
 	scene.run.tick(0.0)

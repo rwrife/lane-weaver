@@ -7,6 +7,8 @@ const SettingsStore = preload("res://godot/core/settings_store.gd")
 const RouteAudio = preload("res://godot/presentation/route_audio.gd")
 const RunHistory = preload("res://godot/presentation/run_history.gd")
 const RideControls = preload("res://godot/presentation/ride_controls.gd")
+const RideHud = preload("res://godot/presentation/ride_hud.gd")
+const HIT_STOP := .07
 const CITY_NAME := "Coastal Metropolis"
 
 var run := RunState.new()
@@ -15,8 +17,10 @@ var settings := SettingsStore.new()
 var record_error := ""
 var record_summary := ""
 var font: Font
+var hit_stop := 0.
 
 @onready var controls: RideControls = $RideControls
+@onready var hud: RideHud = $RideHud
 @onready var audio: RouteAudio = $RouteAudio
 @onready var fullscreen: Button = $Interface/Fullscreen
 @onready var records_button: Button = $Interface/RecordsButton
@@ -32,7 +36,9 @@ func _ready() -> void:
 	audio.configure(RouteRules.Route.COASTAL_METROPOLIS, mix.musicVolume, mix.sfxVolume, not loaded.ok or mix.muteAll)
 	run.car_passed.connect(audio.play_pass)
 	$Chase.reduced_motion = loaded.ok and mix.reducedMotion
-	run.car_wrecked.connect(func(index: int, offset_x: float): $Chase.smash(run, index, offset_x))
+	run.car_wrecked.connect(_smash)
+	run.scored.connect(hud.award)
+	controls.boost_requested.connect(run.ignite_boost)
 	records_button.pressed.connect(_open_history)
 	history.back_requested.connect(_close_history)
 	if OS.has_feature("web") and JavaScriptBridge.get_interface("document").fullscreenEnabled:
@@ -70,11 +76,19 @@ func _process(delta: float) -> void:
 	var lift := Input.is_action_pressed("ui_down") or Input.is_physical_key_pressed(KEY_S)
 	var throttle := 1. if gas else controls.throttle
 	var brake := _brake_strength()
-	run.tick(delta, throttle, 1. if lift else controls.lift, steer + controls.steer, brake)
+	var ride_delta := delta
+	if hit_stop > 0. and not run.paused:
+		hit_stop -= delta
+		ride_delta *= .2
+	run.tick(ride_delta, throttle, 1. if lift else controls.lift, steer + controls.steer, brake)
 	if run.running and not run.paused and not run.game_over:
 		audio.update_engine(run.speed_mps, 0. if brake > 0. else throttle, delta)
-	$Chase.present(run,delta)
+	$Chase.present(run,delta if run.game_over else ride_delta)
 	controls.visible = run.running and not run.paused and not run.game_over
+	hud.visible = controls.visible
+	if controls.visible:
+		controls.show_boost(run.boost, run.can_boost(), run.boosting)
+		hud.present(run.score.multiplier, run.score.combo_left / run.score.COMBO_SECONDS, delta)
 	if not was_game_over and run.game_over:
 		audio.crash()
 		controls.clear()
@@ -82,6 +96,11 @@ func _process(delta: float) -> void:
 	if run.game_over and not history.visible and not $Chase.showing_crash():
 		records_button.show()
 	queue_redraw()
+
+
+func _smash(index: int, offset_x: float) -> void:
+	hit_stop = HIT_STOP
+	$Chase.smash(run, index, offset_x)
 
 
 func _save_run() -> void:
@@ -141,6 +160,8 @@ func _close_history() -> void:
 func _start_run() -> void:
 	records_button.hide()
 	controls.clear()
+	hud.clear()
+	hit_stop = 0.
 	run.start(randi(), RouteRules.Route.COASTAL_METROPOLIS)
 	audio.start_ride(run.speed_mps)
 	$Chase.present(run,0.)
@@ -174,6 +195,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_start_run()
 		elif run.paused:
 			_toggle_pause()
+		else:
+			run.ignite_boost()
+	elif event.is_action_pressed("boost"):
+		run.ignite_boost()
 	elif event.is_action_pressed("ui_cancel"):
 		controls.clear()
 		_toggle_pause()
@@ -198,15 +223,17 @@ func _draw() -> void:
 		label("RUN OVER" if run.game_over else "LANE WEAVER",56,276,43)
 		label("Press Enter or tap to ride again" if run.game_over else "Press Enter or tap to ride",56,319,20)
 		draw_string(font, Vector2(56,350),record_summary,HORIZONTAL_ALIGNMENT_LEFT,395,14,Color.WHITE)
-		draw_rect(Rect2(32,449,432,94),ink)
+		draw_rect(Rect2(32,449,432,121),ink)
 		if DisplayServer.is_touchscreen_available() or get_viewport_rect().size.aspect() < 1.:
 			label("Left thumb: slide to steer",56,475,20)
 			label("Right thumb: slide up for gas, then lift",56,501,20)
 			label("Slide down to brake, let go to coast",56,527,20)
+			label("Skim cars to fill BOOST, then smash them",56,553,20)
 		else:
 			label("Left / Right or A / D     Hold to steer freely",56,475,16)
 			label("Up / W     Accelerate       Space     Brake",56,501,16)
 			label("Down / S     Wheelie       Esc     Pause",56,527,16)
+			label("E / Enter     BOOST: skim cars to fill it, then smash them",56,553,14)
 		draw_set_transform(Vector2.ZERO)
 	elif run.paused:
 		draw_rect(Rect2(32,200,380,116),ink)
@@ -223,10 +250,12 @@ func _draw() -> void:
 		var accent := Color("ff8668") if _brake_strength() > 0. else gold
 		draw_string(font,Vector2(182,54),"MIN %d" % roundi(minimum*3.6),HORIZONTAL_ALIGNMENT_RIGHT,95,15,accent)
 		draw_rect(Rect2(43,113,234,4),Color(1,1,1,.22))
-		draw_rect(Rect2(43,113,234*run.speed_mps/RunState.HIGH_LIMIT,4),accent)
+		draw_rect(Rect2(43,113,234*minf(1.,run.speed_mps/RunState.HIGH_LIMIT),4),accent)
 		draw_rect(Rect2(42+234*minimum/RunState.HIGH_LIMIT,109,2,12),Color.WHITE)
-		var status := "HIGH SPEED   " if run.speed_mps > RunState.CRUISE_LIMIT else ""
-		if _brake_strength() > 0.:
+		var status := "SMASH THROUGH!" if run.boosting else "HIGH SPEED   " if run.speed_mps > RunState.CRUISE_LIMIT else ""
+		if run.boosting:
+			pass
+		elif _brake_strength() > 0.:
 			status = "BRAKING"
 		elif run.wheelie > .1:
 			status += "WHEELIE"
