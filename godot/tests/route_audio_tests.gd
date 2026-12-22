@@ -32,16 +32,22 @@ func _run_tests() -> void:
 	var second := Routes.for_route(RouteRules.Route.NEON_TUNNEL)
 	var third := Routes.for_route(RouteRules.Route.COASTAL_METROPOLIS)
 	check(first.sky != second.sky and second.sky != third.sky, "route palettes differ")
-	var ambient := Synth.tone(first.ambientHz, 2.0, first.ambientNoise)
-	check(ambient.data.size() == Synth.SAMPLE_RATE * 4 and ambient.loop_end == Synth.SAMPLE_RATE * 2, "ambient clip is a two-second loop")
-	check(ambient.data.decode_s16(200) != 0, "ambient clip contains audio")
 	var one_shot := Synth.sweep(0.32, 780.0, 150.0)
 	check(one_shot.loop_mode == AudioStreamWAV.LOOP_DISABLED and one_shot.data.decode_s16(0) == 0, "effect is an enveloped one-shot")
 	var player := RouteAudio.new()
 	root.add_child(player)
 	check(player.configure(RouteRules.Route.DESERT_CANYON, 0.6, 0.5, false), "configure audio")
 	check(not player.engine.playing and not player.music.playing, "configuration leaves the title silent")
+	check(is_equal_approx(RouteAudio.Ride.get_length(), RouteAudio.Rampage.get_length()),
+		"both music layers loop together")
 	player.start_ride(20.)
+	player.update_music(0., 8, 1.)
+	var combo_layer := player.score.get_sync_stream_volume(1)
+	player.update_music(1., 8, 1.)
+	check(player.score.get_sync_stream_volume(1) > combo_layer and combo_layer > -12.,
+		"a combo raises the rampage layer and a boost brings it in fully")
+	player.start_ride(20.)
+	check(player.score.get_sync_stream_volume(1) < -60., "a new ride starts without the rampage layer")
 	var low_pitch := player.engine.pitch_scale
 	player.update_engine(42., 0., .2)
 	var cruise_pitch := player.engine.pitch_scale
