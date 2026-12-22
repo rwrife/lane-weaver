@@ -249,6 +249,83 @@ func _build_block() -> void:
 			_part(rng.randi_range(0,2),s*rng.randf_range(33.,49.),tower*.5,z+4.,15.,tower,15.,tint)
 
 
+func make_tanker() -> Node3D:
+	var truck := Node3D.new()
+	var red := _paint("c8321f", .32, .15)
+	var chrome := _paint("c9d0d2", .22, .75)
+	var dark := _paint("20262a", .8, 0.)
+	var tank := CylinderMesh.new()
+	tank.top_radius = .93
+	tank.bottom_radius = .93
+	tank.height = 3.5
+	tank.radial_segments = 28
+	_mesh(truck, tank, red, Vector3(0, 1.62, .62), PI * .5)
+	for z in [-1.1, .55, 2.2]:
+		var band := CylinderMesh.new()
+		band.top_radius = .955
+		band.bottom_radius = .955
+		band.height = .13
+		band.radial_segments = 28
+		_mesh(truck, band, chrome, Vector3(0, 1.62, z), PI * .5)
+	var cap := SphereMesh.new()
+	cap.radius = .92
+	cap.height = .5
+	_mesh(truck, cap, red, Vector3(0, 1.62, 2.37), PI * .5)
+	_box(truck, Vector3(1.86, 1.75, 1.35), Vector3(0, 1.32, -1.95), _paint("e8e4d8", .4, .1))
+	_box(truck, Vector3(1.66, .62, .1), Vector3(0, 1.72, -2.6), dark)
+	_box(truck, Vector3(1.88, .5, .75), Vector3(0, 1.72, -2.05), dark)
+	_box(truck, Vector3(1.1, .3, 5.), Vector3(0, .58, 0), dark)
+	_box(truck, Vector3(1.86, .22, .16), Vector3(0, .62, 2.55), chrome)
+	var lamp := StandardMaterial3D.new()
+	lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lamp.albedo_color = Color("ff2a16")
+	for s in [-1, 1]:
+		_box(truck, Vector3(.34, .15, .05), Vector3(s * .7, .63, 2.65), lamp)
+		for z in [-1.95, .95, 1.95]:
+			var tire := CylinderMesh.new()
+			tire.top_radius = .47
+			tire.bottom_radius = .47
+			tire.height = .32
+			var wheel := _mesh(truck, tire, dark, Vector3(s * .78, .47, z), 0.)
+			wheel.rotation.z = PI * .5
+	# A bright diamond marks the target from a long way back.
+	var sign := _box(truck, Vector3(.74, .74, .03), Vector3(0, 1.62, 2.64), _paint("ffc21a", .6, 0.))
+	sign.rotation.z = PI * .25
+	var text := Label3D.new()
+	text.text = "FUEL"
+	text.font_size = 64
+	text.pixel_size = .0052
+	text.modulate = Color("1c1c1c")
+	text.outline_size = 0
+	text.position = Vector3(0, 1.62, 2.67)
+	truck.add_child(text)
+	return truck
+
+
+func _paint(color: String, roughness: float, metallic: float) -> StandardMaterial3D:
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(color)
+	paint.roughness = roughness
+	paint.metallic = metallic
+	return paint
+
+
+func _mesh(parent: Node3D, mesh: PrimitiveMesh, material: Material, at: Vector3, pitch: float) -> MeshInstance3D:
+	mesh.material = material
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.position = at
+	part.rotation.x = pitch
+	parent.add_child(part)
+	return part
+
+
+func _box(parent: Node3D, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
+	var box := BoxMesh.new()
+	box.size = size
+	return _mesh(parent, box, material, at, 0.)
+
+
 func make_car(i: int) -> Node3D:
 	var car: Node3D = (Estate if i%3 == 0 else Sedan).instantiate()
 	# The headless dummy renderer cannot allocate a per-instance paint override.

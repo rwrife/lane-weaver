@@ -25,6 +25,9 @@ const BOOST_MINIMUM := .35
 const BOOST_SECONDS := 4.
 # Protection after a boost ends, so it never runs out inside a car.
 const BOOST_GRACE := .5
+const TANKERS := 2
+const TANKER_ROWS := 7
+const TANKER_BLAST := 24.
 const SIGNAL_SECONDS := .8
 const CHANGE_SECONDS := 1.7
 const BLOCK_LENGTH := 288.0
@@ -36,6 +39,7 @@ class Vehicle:
 	var distance := 0.0
 	var bay := -1
 	var wrecked := false
+	var tanker := false
 	var change: Traffic.LaneChange
 	var change_time := -1.
 
@@ -80,6 +84,7 @@ var boost := 0.
 var boosting := false
 var ram_grace := 0.
 var _next_city_row := 0.0
+var _city_rows := 0
 
 
 static func city_spacing(seconds: float) -> float:
@@ -102,6 +107,11 @@ func _init() -> void:
 			parked.bay = bay
 			parked.lane = -1 if side == 0 else 3
 			traffic.append(parked)
+	for i in range(TANKERS):
+		var truck := Vehicle.new()
+		truck.tanker = true
+		vehicles.append(truck)
+		traffic.append(truck)
 
 
 func start(seed: int, route: int) -> void:
@@ -128,6 +138,7 @@ func start(seed: int, route: int) -> void:
 	if city:
 		spawn_vehicle(0 if seed % 2 == 0 else 2, 15.0)
 		_next_city_row = 38.0
+		_city_rows = 0
 		_fill_city()
 
 
@@ -135,8 +146,12 @@ func _fill_city() -> void:
 	while _next_city_row <= CITY_VIEW:
 		var lanes := scheduler.city_row(elapsed)
 		var change := scheduler.city_change(lanes)
+		_city_rows += 1
+		var truck_lane: int = lanes[_city_rows / TANKER_ROWS % lanes.size()] if _city_rows % TANKER_ROWS == 4 and lanes.size() > 0 else -1
 		for lane in lanes:
-			spawn_vehicle(lane, _next_city_row, change if change and lane == change.from_lane else null)
+			var move := change if change and lane == change.from_lane else null
+			if lane != truck_lane or not spawn_vehicle(lane, _next_city_row, move, true):
+				spawn_vehicle(lane, _next_city_row, move)
 		_next_city_row += city_spacing(elapsed)
 
 
@@ -150,10 +165,10 @@ func toggle_pause() -> void:
 		paused = not paused
 
 
-func spawn_vehicle(lane: int, at_distance: float = SPAWN_DISTANCE, change: Traffic.LaneChange = null) -> bool:
+func spawn_vehicle(lane: int, at_distance: float = SPAWN_DISTANCE, change: Traffic.LaneChange = null, tanker := false) -> bool:
 	assert(lane >= 0 and lane < 3)
 	for vehicle in vehicles:
-		if not vehicle.active:
+		if not vehicle.active and vehicle.tanker == tanker:
 			vehicle.active = true
 			vehicle.wrecked = false
 			vehicle.lane = lane
@@ -206,17 +221,27 @@ func _burn(delta: float) -> void:
 		ram_grace = BOOST_GRACE
 
 
-func _wreck(index: int, offset_x: float) -> void:
+func _wreck(index: int, offset_x: float, rammed := true) -> void:
 	var vehicle := traffic[index]
 	vehicle.wrecked = true
 	# A parked car keeps its bay so that the next block can fill it again.
 	if vehicle.bay < 0:
 		vehicle.active = false
-	var points := score.clean_pass(300)
-	if boosting:
+	var points := score.clean_pass(1000 if vehicle.tanker else 300)
+	# Only a direct hit feeds the boost, or one tanker would refill it.
+	if boosting and rammed:
 		boost = minf(1., boost + .05)
-	scored.emit(&"SMASH", points)
+	scored.emit(&"FUEL BLAST" if vehicle.tanker else &"SMASH", points)
 	car_wrecked.emit(index, offset_x)
+	if vehicle.tanker:
+		_blast(vehicle.distance)
+
+
+func _blast(at: float) -> void:
+	for index in range(traffic.size()):
+		var vehicle := traffic[index]
+		if vehicle.active and not vehicle.wrecked and absf(vehicle.distance - at) < TANKER_BLAST:
+			_wreck(index, lane_x(vehicle.lane) - player_x, false)
 
 
 func _path_x(from_x: float, fraction: float, delta: float) -> float:

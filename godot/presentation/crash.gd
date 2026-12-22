@@ -9,6 +9,7 @@ const BRAKING := 17.
 const BLAST_GAP := .13
 const BLAST_RADIUS := 7.
 const BIKE_COST := 14500
+const TANKER_COST := 240000
 const BIKE_PARTS := ["Chassis", "Fairing", "Tail", "Exhaust", "Controls", "FrontWheel", "RearWheel"]
 
 class TrafficBody extends AnimatableBody3D:
@@ -18,6 +19,7 @@ class TrafficBody extends AnimatableBody3D:
 	var speed := 0.
 	var brakes := false
 	var doomed := false
+	var tanker := false
 
 signal exploded
 
@@ -82,6 +84,7 @@ func _continue_traffic(run: State, cars: Array[Node3D]) -> void:
 			following = true
 		var body := _add_car(cars[i], 0. if vehicle.bay >= 0 else traffic_speed)
 		body.index = i
+		body.tanker = vehicle.tanker
 		body.brakes = vehicle.distance > 0.
 	# The riding pool retires cars behind the chase camera. Continue the
 	# adjacent lane from outside the frame when there is no trailing car left.
@@ -136,6 +139,11 @@ func _explode(body: TrafficBody, away: float, speed: float) -> void:
 	wrecks += 1
 	damage += 18200 + wrecks * 3350
 	var at := body.position
+	if body.tanker:
+		damage += TANKER_COST
+		for other in moving:
+			if other.position.distance_to(at) < State.TANKER_BLAST:
+				other.doomed = true
 	if body.spare:
 		wreckage.throw(body.spare, away, speed)
 	else:
