@@ -4,6 +4,7 @@ const Street = preload("res://godot/presentation/city_street.gd")
 const State = preload("res://godot/core/run_state.gd")
 const Routes = preload("res://godot/core/route_rules.gd")
 const Bike = preload("res://godot/art/apex.glb")
+const Wreckage = preload("res://godot/presentation/wreckage.gd")
 const Crash = preload("res://godot/presentation/crash.gd")
 
 @onready var street := Street.new()
@@ -16,12 +17,17 @@ var wheels: Array[Node3D] = []
 var bank := 0.
 var bank_velocity := 0.
 var crash: Crash
+var reduced_motion := false
+var trauma := 0.
+var ride_distance := 0.
+@onready var wreckage := Wreckage.new()
 @onready var speed_fx := ColorRect.new()
 var shutter := ShaderMaterial.new()
 
 
 func _ready() -> void:
 	add_child(street)
+	add_child(wreckage)
 	rider = Bike.instantiate()
 	add_child(rider)
 	wheels.append(rider.find_child("RearWheel",true,false))
@@ -45,16 +51,20 @@ func _ready() -> void:
 	var lamp := BoxMesh.new()
 	lamp.size = Vector3(.34, .13, .05)
 	lamp.material = amber
-	for i in range(preview.traffic.size()):
+	var fleet := preview.traffic.size()
+	for i in range(fleet + Wreckage.POOL):
 		var car := street.make_car(i)
 		add_child(car)
-		cars.append(car)
-		if i < State.VEHICLE_COUNT:
-			var indicator := MeshInstance3D.new()
-			indicator.mesh = lamp
-			indicator.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			car.add_child(indicator)
+		var indicator := MeshInstance3D.new()
+		indicator.mesh = lamp
+		indicator.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		indicator.hide()
+		car.add_child(indicator)
+		if i < fleet:
+			cars.append(car)
 			indicators.append(indicator)
+		else:
+			wreckage.stock(car, indicator)
 	preview.start(30, Routes.Route.COASTAL_METROPOLIS)
 	present(preview,0.)
 
@@ -94,8 +104,35 @@ func _present_change(i: int, vehicle: State.Vehicle) -> void:
 	cars[i].rotation.y = -direction * sin(PI * turn) * deg_to_rad(4.)
 
 
+func smash(run: State, index: int, offset_x: float) -> void:
+	var side := signf(offset_x)
+	if absf(offset_x) < .25:
+		side = 1. if index % 2 == 0 else -1.
+	var intact := wreckage.launch(cars[index], indicators[index], side, run.speed_mps)
+	cars[index] = intact.model
+	indicators[index] = intact.lamp
+	trauma = minf(1., trauma + .6)
+
+
+func _shake(delta: float) -> void:
+	trauma = move_toward(trauma, 0., delta * 1.7)
+	if reduced_motion or trauma == 0.:
+		return
+	var time := ride_distance * .35
+	var kick := trauma * trauma
+	camera.position += Vector3(sin(time * 3.1), cos(time * 3.7), 0.) * kick * .13
+	camera.rotate_object_local(Vector3.BACK, sin(time * 2.3) * kick * .035)
+
+
 func present(state: State, delta: float) -> void:
 	var run := state if state.running else preview
+	if run.distance < ride_distance or run.distance == 0.:
+		wreckage.clear()
+		trauma = 0.
+		ride_distance = run.distance
+	if not run.paused:
+		wreckage.advance(delta, run.distance - ride_distance, run.player_x)
+	ride_distance = run.distance
 	if crash:
 		if run.game_over:
 			crash.follow(camera)
@@ -127,9 +164,11 @@ func present(state: State, delta: float) -> void:
 	camera.position = Vector3(clampf(x*.92+offset,-6.57,6.57),2.24+.008*pace*sin(run.distance*.91)+pitch*.65,3.53+pitch*.58)
 	camera.look_at(Vector3(x*.95-bank*.32,.73+pitch*.54,-1.34),Vector3.UP)
 	camera.rotate_object_local(Vector3.BACK,bank*.07)
+	if not run.paused:
+		_shake(delta)
 	for i in range(cars.size()):
 		var vehicle := run.traffic[i]
-		cars[i].visible = vehicle.active and vehicle.distance > -4. and vehicle.distance < State.CITY_VIEW
+		cars[i].visible = vehicle.active and not vehicle.wrecked and vehicle.distance > -4. and vehicle.distance < State.CITY_VIEW
 		if vehicle.active:
 			cars[i].position = Vector3(State.lane_x(vehicle.lane),0,-vehicle.distance)
 			if vehicle.bay < 0:

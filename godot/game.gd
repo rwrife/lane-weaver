@@ -31,6 +31,8 @@ func _ready() -> void:
 	var mix: Dictionary = loaded.value if loaded.ok else SettingsStore.defaults()
 	audio.configure(RouteRules.Route.COASTAL_METROPOLIS, mix.musicVolume, mix.sfxVolume, not loaded.ok or mix.muteAll)
 	run.car_passed.connect(audio.play_pass)
+	$Chase.reduced_motion = loaded.ok and mix.reducedMotion
+	run.car_wrecked.connect(func(index: int, offset_x: float): $Chase.smash(run, index, offset_x))
 	records_button.pressed.connect(_open_history)
 	history.back_requested.connect(_close_history)
 	if OS.has_feature("web") and JavaScriptBridge.get_interface("document").fullscreenEnabled:
