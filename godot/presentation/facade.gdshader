@@ -28,6 +28,10 @@ void fragment() {
 		float glint = pow(1.-abs(dot(NORMAL,VIEW)),3.);
 		ALBEDO += vec3(.055,.088,.12)*glass*glint;
 	}
+	// Some rooms already have their lights on.
+	vec2 room = floor(vec2(across/2.4,uv.y*2.)) + floor(tint.rg*97.);
+	float lit = shop ? 0. : step(.8,fract(sin(dot(room,vec2(12.99,78.23)))*4375.5))*.9;
+	EMISSION = vec3(1.,.6,.26)*glass*lit*step(abs(side.y),.5)*dot(sample_color,vec3(1.1));
 	ROUGHNESS = mix(.82,.26,glass);
 	METALLIC = .2*glass;
 }
