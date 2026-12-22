@@ -1,7 +1,10 @@
 extends Node2D
 
+signal boost_requested
+
 const STEERING := Rect2(26, 574, 358, 120)
 const POWER := Rect2(1052, 287, 202, 407)
+const BOOST := Rect2(26, 478, 358, 84)
 const CENTER := Vector2(205, 650)
 const NEUTRAL := Vector2(1200, 520)
 const TURN := 136.
@@ -21,6 +24,9 @@ var steer := 0.
 var throttle := 0.
 var lift := 0.
 var brake := 0.
+var boost := 0.
+var boost_ready := false
+var boosting := false
 var _steering_id := FREE
 var _power_id := FREE
 var _travel := 0.
@@ -62,7 +68,9 @@ func _press(id: int, point: Vector2, pressed: bool) -> void:
 	if not pressed:
 		return
 	var local := to_local(point)
-	if STEERING.has_point(local) and _steering_id == FREE:
+	if BOOST.has_point(local):
+		boost_requested.emit()
+	elif STEERING.has_point(local) and _steering_id == FREE:
 		_steering_id = id
 	elif POWER.has_point(local - _power_offset) and _power_id == FREE:
 		_power_id = id
@@ -101,6 +109,13 @@ func _drag(id: int, point: Vector2) -> void:
 	queue_redraw()
 
 
+func show_boost(level: float, ready: bool, active: bool) -> void:
+	boost = level
+	boost_ready = ready
+	boosting = active
+	queue_redraw()
+
+
 func _thumb(at: Vector2, color: Color, held: bool) -> void:
 	draw_circle(at, 27., INK, true, -1., true)
 	draw_circle(at, 22., color if held else Color.WHITE, true, -1., true)
@@ -109,6 +124,13 @@ func _thumb(at: Vector2, color: Color, held: bool) -> void:
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
+	draw_rect(BOOST, INK)
+	var charge := CORAL if boosting or boost_ready else GOLD
+	charge.a = .95 if boosting or boost_ready else .5
+	draw_rect(Rect2(BOOST.position, Vector2(BOOST.size.x * boost, BOOST.size.y)), charge)
+	var prompt := "SMASH!" if boosting else "TAP TO BOOST" if boost_ready else "BOOST"
+	draw_string_outline(font, Vector2(26, 531), prompt, HORIZONTAL_ALIGNMENT_CENTER, BOOST.size.x, 30, 6, INK)
+	draw_string(font, Vector2(26, 531), prompt, HORIZONTAL_ALIGNMENT_CENTER, BOOST.size.x, 30)
 	draw_rect(STEERING, INK)
 	draw_string(font, Vector2(43, 608), "L", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 	draw_string(font, Vector2(26, 608), "STEER", HORIZONTAL_ALIGNMENT_CENTER, STEERING.size.x, 20, GOLD)
