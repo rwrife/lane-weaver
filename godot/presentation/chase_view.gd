@@ -145,7 +145,11 @@ func smash(run: State, index: int, offset_x: float) -> void:
 	var side := signf(offset_x)
 	if absf(offset_x) < .25:
 		side = 1. if index % 2 == 0 else -1.
-	var intact := wreckage.launch(cars[index], indicators[index], side, run.speed_mps)
+	_throw_car(index, side, run.speed_mps)
+
+
+func _throw_car(index: int, side: float, speed: float) -> void:
+	var intact := wreckage.launch(cars[index], indicators[index], side, speed)
 	cars[index] = intact.model
 	indicators[index] = intact.lamp
 	trauma = minf(1., trauma + .6)
@@ -155,7 +159,7 @@ func _shake(delta: float) -> void:
 	trauma = move_toward(trauma, 0., delta * 1.7)
 	if reduced_motion or trauma == 0.:
 		return
-	var time := ride_distance * .35
+	var time := crash.age * 14. if crash else ride_distance * .35
 	var kick := trauma * trauma
 	camera.position += Vector3(sin(time * 3.1), cos(time * 3.7), 0.) * kick * .13
 	camera.rotate_object_local(Vector3.BACK, sin(time * 2.3) * kick * .035)
@@ -168,11 +172,15 @@ func present(state: State, delta: float) -> void:
 		trauma = 0.
 		ride_distance = run.distance
 	if not run.paused:
-		wreckage.advance(delta, run.distance - ride_distance, run.player_x)
+		if crash:
+			wreckage.advance(delta, 0., camera.position.x, camera.position.z, 14.)
+		else:
+			wreckage.advance(delta, run.distance - ride_distance, run.player_x)
 	ride_distance = run.distance
 	if crash:
 		if run.game_over:
 			crash.follow(camera)
+			_shake(delta)
 			return
 		crash.free()
 		crash = null
@@ -214,7 +222,9 @@ func present(state: State, delta: float) -> void:
 	if run.game_over:
 		crash = Crash.new()
 		add_child(crash)
-		crash.launch(run,rider,cars,street,camera)
+		crash.throw_car = _throw_car
+		crash.launch(run,rider,cars,wreckage,camera)
+		trauma = 1.
 
 
 func showing_crash() -> bool:

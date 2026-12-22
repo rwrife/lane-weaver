@@ -36,7 +36,7 @@ func _ready() -> void:
 	spark.size = Vector3(.019,.21,.019)
 	var ember := StandardMaterial3D.new()
 	ember.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ember.albedo_color = Color(4.,1.6,.23)
+	ember.albedo_color = Color(1.7,.72,.16)
 	spark.material = ember
 	sparks.mesh = spark
 	add_child(sparks)

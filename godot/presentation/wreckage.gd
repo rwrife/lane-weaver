@@ -1,7 +1,7 @@
 extends Node3D
 
 const Burst = preload("res://godot/presentation/impact_burst.gd")
-const POOL := 7
+const POOL := 9
 const GRAVITY := 19.
 const HALF := Vector3(.93, .62, 2.1)
 const WALL := 11.4
@@ -16,6 +16,7 @@ class Flight:
 	var spin: Vector3
 	var burst: Burst
 	var age := 0.
+	var parked := false
 
 var spares: Array[Flight] = []
 var flights: Array[Flight] = []
@@ -51,9 +52,24 @@ func launch(struck: Node3D, lamp: Node3D, side: float, speed: float) -> Flight:
 	intact.lamp = flight.lamp
 	flight.model = struck
 	flight.lamp = lamp
-	lamp.hide()
-	struck.show()
-	flight.center = struck.position + Vector3.UP * HALF.y
+	throw(flight, side, speed)
+	return intact
+
+
+# Lend an intact car to the crash scene, which may throw it later.
+func borrow() -> Flight:
+	var flight: Flight = spares.pop_front()
+	flight.parked = true
+	flight.model.show()
+	flights.append(flight)
+	return flight
+
+
+func throw(flight: Flight, side: float, speed: float) -> void:
+	flight.parked = false
+	flight.lamp.hide()
+	flight.model.show()
+	flight.center = flight.model.position + Vector3.UP * HALF.y
 	flight.velocity = Vector3(side * rng.randf_range(5., 10.), rng.randf_range(8., 12.5), -speed * rng.randf_range(1.04, 1.22))
 	flight.spin = Vector3(rng.randf_range(-7., -3.), side * rng.randf_range(-4., 1.), -side * rng.randf_range(3., 8.))
 	flight.age = 0.
@@ -63,8 +79,8 @@ func launch(struck: Node3D, lamp: Node3D, side: float, speed: float) -> Flight:
 		flight.burst.position = flight.center
 		add_child(flight.burst)
 		_shatter(flight.center, side)
-	flights.append(flight)
-	return intact
+	if not flights.has(flight):
+		flights.append(flight)
 
 
 func _shatter(at: Vector3, side: float) -> void:
@@ -88,14 +104,16 @@ func _shatter(at: Vector3, side: float) -> void:
 	shards.emitting = true
 
 
-func advance(delta: float, moved: float, rider_x := 0.) -> void:
+func advance(delta: float, moved: float, eye_x := 0., eye_z := 3.5, behind := BEHIND) -> void:
 	for flight: Flight in flights.duplicate():
+		if flight.parked:
+			continue
 		flight.age += delta
 		flight.velocity.y -= GRAVITY * delta
 		flight.center += flight.velocity * delta + Vector3.BACK * moved
 		# Never let a wreck tumble through the camera and hide the next gap.
-		var beside := flight.center.x - rider_x
-		if flight.center.z > -9. and flight.age > .25 and absf(beside) < CLEARANCE:
+		var beside := flight.center.x - eye_x
+		if flight.center.z > eye_z - 12.5 and flight.age > .25 and absf(beside) < CLEARANCE:
 			flight.center.x += (1. if beside >= 0. else -1.) * 22. * delta
 		var turn := flight.spin * delta
 		if turn.length_squared() > 0.:
@@ -105,7 +123,7 @@ func advance(delta: float, moved: float, rider_x := 0.) -> void:
 		if flight.burst:
 			flight.burst.position = flight.center
 			flight.burst.advance(flight.age)
-		if flight.center.z > BEHIND:
+		if flight.center.z > behind:
 			_retire(flight)
 
 
@@ -127,6 +145,18 @@ func _land(flight: Flight, delta: float) -> void:
 		flight.velocity.y = 0.
 		flight.velocity = flight.velocity.move_toward(Vector3.ZERO, 16. * delta)
 		flight.spin = flight.spin.move_toward(Vector3.ZERO, 12. * delta)
+		_topple(flight, delta)
+
+
+# A car can rest on its wheels, roof or doors, but not balance on its nose.
+func _topple(flight: Flight, delta: float) -> void:
+	var basis := flight.model.basis
+	var down := basis.x if absf(basis.x.y) > absf(basis.y.y) else basis.y
+	down *= -1. if down.y > 0. else 1.
+	var axis := down.cross(Vector3.DOWN)
+	if axis.length_squared() > .0001:
+		var turn := minf(down.angle_to(Vector3.DOWN), 3.4 * delta)
+		flight.model.basis = (Basis(axis.normalized(), turn) * basis).orthonormalized()
 
 
 func _retire(flight: Flight) -> void:
