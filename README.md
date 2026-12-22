@@ -2,19 +2,21 @@
 
 **[Play Lane Weaver in your browser](https://rwrife.github.io/lane-weaver/)** · No install. No account.
 
-**Two cars. One gap. Do you take it?**
+**Two cars. One gap. Then a fuel tanker.**
 
-You hit the streets of Coastal Metropolis at 94 km/h. Thread your motorcycle
-between cars or swing wide through an empty parking bay. Each clean pass
-builds your score multiplier. Traffic gets tighter, and two and a half minutes
-in, even the brakes won't take you below 151 km/h. How long can you keep the
-chain alive?
+Golden hour in Coastal Metropolis, and you are doing 94 km/h with no intention
+of slowing down. Skim past traffic to build your multiplier and fill the boost.
+Then light it: for a few seconds you hit 281 km/h and nothing on the road can
+stop you. Ram cars into the air. Hit a tanker and take the whole block with it.
 
-[![The rider squeezing between two cars at 151 km/h in Coastal Metropolis](docs/screenshots/split.webp)](https://rwrife.github.io/lane-weaver/)
+Miss, and the crash is the show. Traffic piles into the wreck behind you while
+the damage bill climbs. How big can you make it?
+
+[![A fuel tanker explodes at 281 km/h as wrecked cars fly past the rider](docs/screenshots/fuel-blast.webp)](https://rwrife.github.io/lane-weaver/)
 
 <p>
-  <img src="docs/screenshots/lean.webp" width="49%" alt="Leaning right at 216 km/h to line up the next gap">
-  <img src="docs/screenshots/wheelie.webp" width="49%" alt="Pulling a wheelie alongside a blue car on the city boulevard">
+  <img src="docs/screenshots/smash.webp" width="49%" alt="Boosting through a red car, which flies up in flames with a fuel tanker ahead">
+  <img src="docs/screenshots/pileup.webp" width="49%" alt="A five-car pile-up after a crash, with the damage bill at $138,800">
 </p>
 
 ## How to play
@@ -31,9 +33,21 @@ for the other gap or brake to let the car finish moving across.
 | --- | --- |
 | Steer freely | Hold **A/D** or **Left/Right**. Release to straighten without snapping to a lane. |
 | Accelerate | Hold **W** or **Up** to reach 216 km/h. Release to coast. |
+| **Boost** | Press **E** or **Enter**, or tap the boost bar. Smash through traffic until it runs out. |
 | Brake | Hold **Space**. **MIN** and the white mark show the speed floor as it rises from 72 to 151 km/h. |
 | Wheelie | Hold **S** or **Down**. Release or brake to land. You still need a clear path. |
 | Pause / resume | **Esc** |
+
+### Making a mess
+
+- **Skim cars** to fill the boost bar. Near misses fill it fastest and score more.
+- **Keep the chain going.** Every pass or wreck raises the multiplier, up to x8,
+  and restarts its timer.
+- **Boost into cars** to wreck them for points. Without boost, one touch ends the run.
+- **Save a boost for the red fuel tankers.** The blast wrecks everything nearby,
+  and every car caught in it scores.
+- **Turn the sound up.** The soundtrack builds with your chain and cuts loose
+  when you boost.
 
 Tap to start and the sliders appear in the bottom corners. The game fills
 the browser in portrait or landscape. Tap **Full screen** to hide the
@@ -64,7 +78,9 @@ The record store supports exporting validated
 text and restoring a validated backup file, but import/export and reset
 controls are not yet available. Unity draft saves are
 not automatically imported. The city ride synthesizes motorcycle revs,
-stereo pass-bys and impact sounds in Godot. It reads saved volume and
+stereo pass-bys and impact sounds in Godot. `python tools/art/audio.py` renders
+the original soundtrack, explosions and boost sounds with NumPy, SciPy and
+ffmpeg. The game reads saved volume and
 mute settings, but there is no settings menu yet. Route palettes, route selection,
 accessibility and mobile exports remain unported. The Unity scaffold and draft
 work remain for reference, and its legacy
