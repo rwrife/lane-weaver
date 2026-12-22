@@ -5,6 +5,7 @@ const Wreckage = preload("res://godot/presentation/wreckage.gd")
 const Burst = preload("res://godot/presentation/impact_burst.gd")
 const DURATION := 5.6
 const PUNT_GAP := .4
+const SETTLE := 2.5
 const REACTION := .3
 const BRAKING := 17.
 const BLAST_GAP := .13
@@ -301,6 +302,14 @@ func _joint(a: RigidBody3D, b: RigidBody3D, pivot: Vector3, swing: float) -> voi
 
 func _physics_process(delta: float) -> void:
 	age += delta
+	if age >= DURATION:
+		# The result is final, but let a rider in midair come down.
+		if age >= DURATION + SETTLE:
+			for child in get_children():
+				if child is RigidBody3D:
+					child.freeze = true
+			set_physics_process(false)
+		return
 	for body in moving:
 		if body.brakes and age > REACTION:
 			body.speed = move_toward(body.speed, 0., BRAKING * delta)
@@ -314,11 +323,6 @@ func _physics_process(delta: float) -> void:
 	_pile_up()
 	if burst:
 		burst.advance(age)
-	if age >= DURATION:
-		for child in get_children():
-			if child is RigidBody3D:
-				child.freeze = true
-		set_physics_process(false)
 
 
 func follow(camera: Camera3D) -> void:
