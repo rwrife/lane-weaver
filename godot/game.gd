@@ -83,6 +83,7 @@ func _process(delta: float) -> void:
 		ride_delta *= .2
 	run.tick(ride_delta, throttle, 1. if lift else controls.lift, steer + controls.steer, brake)
 	if run.running and not run.paused and not run.game_over:
+		audio.update_music($Chase.rush, run.score.multiplier, delta)
 		audio.update_engine(run.speed_mps, 0. if brake > 0. else throttle, delta)
 	$Chase.present(run,delta if run.game_over else ride_delta)
 	controls.visible = run.running and not run.paused and not run.game_over

@@ -67,20 +67,6 @@ static func impact() -> AudioStreamWAV:
 	return _stream(data,count,false)
 
 
-static func tone(frequency: float, seconds: float, noise_mix: float) -> AudioStreamWAV:
-	var count := roundi(SAMPLE_RATE * seconds)
-	var data := PackedByteArray()
-	data.resize(count * 2)
-	for i in range(count):
-		var phase := TAU * float(i) / SAMPLE_RATE
-		var tone_sample := sin(phase * frequency) * 0.65 + sin(phase * frequency * 1.5) * 0.2
-		var loop_phase := TAU * float(i) / count
-		var noise := sin(loop_phase * 137.0) * sin(loop_phase * 7.0)
-		var sample := clampf((tone_sample * (1.0 - noise_mix) + noise * noise_mix) * 0.18, -1.0, 1.0)
-		data.encode_s16(i * 2, roundi(sample * 32767.0))
-	return _stream(data, count, true)
-
-
 static func sweep(seconds: float, start_hz: float, end_hz: float) -> AudioStreamWAV:
 	var count := roundi(SAMPLE_RATE * seconds)
 	var data := PackedByteArray()

@@ -13,8 +13,6 @@ static func for_route(route: int) -> Dictionary:
 				"marking": Color(1.0, 0.75, 0.26),
 				"scenery": Color(0.68, 0.28, 0.15),
 				"traffic": [Color(0.91, 0.25, 0.18), Color(0.96, 0.63, 0.19), Color(0.31, 0.62, 0.84), Color(0.7, 0.36, 0.68)],
-				"ambientHz": 55.0,
-				"ambientNoise": 0.08,
 				"mobileQualityTier": 1,
 			}
 		RouteRules.Route.NEON_TUNNEL:
@@ -25,8 +23,6 @@ static func for_route(route: int) -> Dictionary:
 				"marking": Color(0.08, 0.92, 1.0),
 				"scenery": Color(0.12, 0.045, 0.2),
 				"traffic": [Color(1.0, 0.1, 0.56), Color(0.12, 0.96, 0.78), Color(0.86, 0.94, 0.12), Color(0.38, 0.31, 1.0)],
-				"ambientHz": 82.0,
-				"ambientNoise": 0.03,
 				"mobileQualityTier": 0,
 			}
 		RouteRules.Route.COASTAL_METROPOLIS:
@@ -37,8 +33,6 @@ static func for_route(route: int) -> Dictionary:
 				"marking": Color(0.94, 0.9, 0.68),
 				"scenery": Color(0.17, 0.42, 0.46),
 				"traffic": [Color(0.96, 0.38, 0.16), Color(0.98, 0.83, 0.28), Color(0.26, 0.65, 0.74), Color(0.78, 0.82, 0.84)],
-				"ambientHz": 62.0,
-				"ambientNoise": 0.12,
 				"mobileQualityTier": 0,
 			}
 		_:
