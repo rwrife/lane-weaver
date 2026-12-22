@@ -1,10 +1,13 @@
 extends RefCounted
 
+signal car_passed(offset_x: float, closing_mps: float)
+
 const Rules = preload("res://godot/core/run_rules.gd")
 const Traffic = preload("res://godot/core/traffic_scheduler.gd")
 const Routes = preload("res://godot/core/route_rules.gd")
 
 const LANE_WIDTH := 3.2
+const PASS_RANGE := LANE_WIDTH * 1.2
 const SPAWN_DISTANCE := 75.0
 const VEHICLE_COUNT := 18
 const LANE_SPEED := 3.0
@@ -210,8 +213,10 @@ func _step(delta: float, throttle: float, lift: float, steer: float, brake: floa
 		if previous > 1.7 and vehicle.distance <= 1.7:
 			var fraction := (previous - 1.7) / travel
 			var pass_x := _path_x(previous_x, fraction, delta)
-			if absf(pass_x - lerpf(from_x, to_x, fraction)) < LANE_WIDTH * 1.2:
+			var offset_x := lerpf(from_x, to_x, fraction) - pass_x
+			if absf(offset_x) < PASS_RANGE:
 				score.clean_pass(100)
+				car_passed.emit(offset_x, travel / delta)
 		if vehicle.distance < -8.0:
 			vehicle.active = false
 	if city:

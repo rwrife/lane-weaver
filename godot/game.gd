@@ -3,17 +3,21 @@ extends Node2D
 const RunState = preload("res://godot/core/run_state.gd")
 const RouteRules = preload("res://godot/core/route_rules.gd")
 const RecordStore = preload("res://godot/core/record_store.gd")
+const SettingsStore = preload("res://godot/core/settings_store.gd")
+const RouteAudio = preload("res://godot/presentation/route_audio.gd")
 const RunHistory = preload("res://godot/presentation/run_history.gd")
 const RideControls = preload("res://godot/presentation/ride_controls.gd")
 const CITY_NAME := "Coastal Metropolis"
 
 var run := RunState.new()
 var records := RecordStore.new()
+var settings := SettingsStore.new()
 var record_error := ""
 var record_summary := ""
 var font: Font
 
 @onready var controls: RideControls = $RideControls
+@onready var audio: RouteAudio = $RouteAudio
 @onready var fullscreen: Button = $Interface/Fullscreen
 @onready var records_button: Button = $Interface/RecordsButton
 @onready var history: RunHistory = $Interface/RunHistory
@@ -21,6 +25,12 @@ var font: Font
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
+	var loaded := settings.load_settings()
+	if not loaded.ok:
+		push_warning("Could not read audio settings; starting muted: " + loaded.error)
+	var mix: Dictionary = loaded.value if loaded.ok else SettingsStore.defaults()
+	audio.configure(RouteRules.Route.COASTAL_METROPOLIS, mix.musicVolume, mix.sfxVolume, not loaded.ok or mix.muteAll)
+	run.car_passed.connect(audio.play_pass)
 	records_button.pressed.connect(_open_history)
 	history.back_requested.connect(_close_history)
 	if OS.has_feature("web") and JavaScriptBridge.get_interface("document").fullscreenEnabled:
@@ -56,11 +66,15 @@ func _process(delta: float) -> void:
 	steer += float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 	var gas := Input.is_action_pressed("ui_up") or Input.is_physical_key_pressed(KEY_W)
 	var lift := Input.is_action_pressed("ui_down") or Input.is_physical_key_pressed(KEY_S)
-	run.tick(delta, 1. if gas else controls.throttle, 1. if lift else controls.lift,
-		steer + controls.steer, _brake_strength())
+	var throttle := 1. if gas else controls.throttle
+	var brake := _brake_strength()
+	run.tick(delta, throttle, 1. if lift else controls.lift, steer + controls.steer, brake)
+	if run.running and not run.paused and not run.game_over:
+		audio.update_engine(run.speed_mps, 0. if brake > 0. else throttle, delta)
 	$Chase.present(run,delta)
 	controls.visible = run.running and not run.paused and not run.game_over
 	if not was_game_over and run.game_over:
+		audio.crash()
 		controls.clear()
 		_save_run()
 	if run.game_over and not history.visible and not $Chase.showing_crash():
@@ -126,7 +140,14 @@ func _start_run() -> void:
 	records_button.hide()
 	controls.clear()
 	run.start(randi(), RouteRules.Route.COASTAL_METROPOLIS)
+	audio.start_ride(run.speed_mps)
 	$Chase.present(run,0.)
+
+
+func _toggle_pause() -> void:
+	if run.running and not run.game_over:
+		run.toggle_pause()
+		audio.set_paused(run.paused)
 
 
 func _brake_strength() -> float:
@@ -150,10 +171,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not run.running or run.game_over:
 			_start_run()
 		elif run.paused:
-			run.toggle_pause()
+			_toggle_pause()
 	elif event.is_action_pressed("ui_cancel"):
 		controls.clear()
-		run.toggle_pause()
+		_toggle_pause()
 	elif not run.running or run.game_over:
 		if event is InputEventScreenTouch and event.pressed and not event.canceled:
 			_start_run()
