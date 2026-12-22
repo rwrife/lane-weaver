@@ -388,11 +388,11 @@ func _test_game() -> void:
 				"wheels separate from the frame")
 		if frame == 0:
 			check(crash.wrecks == 1, "the struck car is wrecked at impact")
-		if crash.deflected and crash.torso.position.y > .85:
+		if crash.punts > 0 and crash.torso.position.y > 3.:
 			bounced = true
 	check(crash.wrecks >= 3 and crash.damage > 80000, "following traffic piles into the crash")
 	check(chase.cars.all(func(car): return is_instance_valid(car)), "wrecked cars return to the pool")
-	check(bounced, "a moving car deflects the fallen rider back up")
+	check(bounced, "a car that reaches the rider punts them back into the air")
 	check(not chase.showing_crash() and scene.run.distance == 0. and scene.records.load_book().value.runs.size() == 2,
 		"traffic continues without advancing the score or writing duplicate records")
 	check(scene.records_button.visible, "history can be opened after a run")

@@ -76,7 +76,7 @@ func throw(flight: Flight, side: float, speed: float) -> void:
 	flight.lamp.hide()
 	flight.model.show()
 	flight.center = flight.model.position + Vector3.UP * HALF.y
-	flight.velocity = Vector3(side * rng.randf_range(5., 10.), rng.randf_range(8., 12.5), -speed * rng.randf_range(1.04, 1.22))
+	flight.velocity = Vector3(side * rng.randf_range(5., 10.), rng.randf_range(10., 16.), -speed * rng.randf_range(1.04, 1.22))
 	flight.spin = Vector3(rng.randf_range(-7., -3.), side * rng.randf_range(-4., 1.), -side * rng.randf_range(3., 8.))
 	flight.age = 0.
 	if DisplayServer.get_name() != "headless":
