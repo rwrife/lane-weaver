@@ -71,8 +71,9 @@ bundled assets. `python tools/art/street.py` rebuilds
 the leaf clusters, road wear, aggregate and facades with NumPy and Pillow.
 The city assembles the branches, tree crowns and architectural details in
 shared instance buffers; the desktop export uses GPU-compressed street textures.
-`python tools/art/vehicles.py` regenerates the traffic, breakaway motorcycle and
-articulated rider.
+`python tools/art/vehicles.py` regenerates the traffic and breakaway motorcycle.
+`blender -b -P tools/art/rider.py` then rebuilds the rider: a sculpted body, a
+cloth-simulated jacket and jeans, and painted textures (needs Blender 5.3).
 
 The record store supports exporting validated
 text and restoring a validated backup file, but import/export and reset

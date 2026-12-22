@@ -232,15 +232,15 @@ func _break_apart(bike: Node3D, speed: float) -> void:
 			body.max_contacts_reported = 4
 			body.body_entered.connect(_on_contact)
 	torso = limbs.Torso
-	_joint(torso,limbs.Helmet,bike.to_global(Vector3(0,1.29,-.37)),.48)
+	_joint(torso,limbs.Helmet,bike.to_global(Vector3(0,1.335,-.14)),.48)
 	for s in [-1,1]:
 		var prefix := "Left" if s < 0 else "Right"
 		var arm: RigidBody3D = limbs[prefix+"Arm"]
 		var thigh: RigidBody3D = limbs[prefix+"Thigh"]
-		_joint(torso,arm,bike.to_global(Vector3(.188*s,1.21,-.23)),1.6)
-		_joint(arm,limbs[prefix+"Forearm"],bike.to_global(Vector3(.295*s,1.03,-.216)),1.25)
-		_joint(torso,thigh,bike.to_global(Vector3(.11*s,.865,.197)),1.28)
-		_joint(thigh,limbs[prefix+"Shin"],bike.to_global(Vector3(.192*s,.63,-.08)),1.65)
+		_joint(torso,arm,bike.to_global(Vector3(.192*s,1.262,-.075)),1.6)
+		_joint(arm,limbs[prefix+"Forearm"],bike.to_global(Vector3(.345*s,1.092,-.19)),1.25)
+		_joint(torso,thigh,bike.to_global(Vector3(.095*s,.955,.305)),1.28)
+		_joint(thigh,limbs[prefix+"Shin"],bike.to_global(Vector3(.232*s,.755,-.05)),1.65)
 
 
 func _on_contact(body: Node) -> void:
