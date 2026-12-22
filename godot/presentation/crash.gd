@@ -57,7 +57,7 @@ func _continue_traffic(run: State, cars: Array[Node3D], street: Street) -> void:
 	var following := false
 	for i in range(cars.size()):
 		var vehicle := run.traffic[i]
-		if not vehicle.active:
+		if not vehicle.active or vehicle.wrecked:
 			continue
 		if absf(vehicle.lane - next_lane) * State.LANE_WIDTH < 1.86 and vehicle.distance < 0.:
 			following = true

@@ -211,6 +211,31 @@ func test_turn_signal(scene) -> void:
 		"retry resets the pooled indicator, body and collision lane")
 
 
+func test_wreckage(scene) -> void:
+	var chase = scene.get_node("Chase")
+	scene._start_run()
+	var run = scene.run
+	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	run.boost = 1.
+	run.ignite_boost()
+	run.spawn_vehicle(1, 5.)
+	scene._process(1. / 60.)
+	var before: Array = chase.cars.duplicate()
+	for frame in range(20):
+		scene._process(1. / 60.)
+	check(chase.wreckage.flights.size() == 1, "one struck car goes flying")
+	var struck: Node3D = chase.wreckage.flights[0].model
+	check(before.has(struck) and not chase.cars.has(struck) and struck.visible and struck.position.y > .7,
+		"the car the rider hit leaves the road, and its slot gets an intact one")
+	var height := struck.position.y
+	scene._unhandled_input(action("ui_cancel"))
+	scene._process(.5)
+	check(struck.position.y == height, "pause freezes a wreck in the air")
+	scene._unhandled_input(action("ui_accept"))
+	scene._start_run()
+	check(chase.wreckage.flights.is_empty() and not struck.visible, "retry clears the wreckage")
+
+
 func _test_game() -> void:
 	var path := "user://game-record-test-%d.json" % OS.get_process_id()
 	var settings_path := "user://game-settings-test-%d.json" % OS.get_process_id()
@@ -292,6 +317,7 @@ func _test_game() -> void:
 	test_sliders(scene)
 	test_screen_sizes(scene)
 	test_turn_signal(scene)
+	test_wreckage(scene)
 	scene.run.start(123, RouteRules.Route.DESERT_CANYON)
 	scene.run.spawn_vehicle(1, 0.0)
 	scene.run.tick(0.0)
