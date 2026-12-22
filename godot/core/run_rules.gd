@@ -74,22 +74,34 @@ class CityMotion:
 
 
 class ScoreState:
+	const COMBO_SECONDS := 4.
 	var multiplier := 1
+	var combo_left := 0.
 	var score := 0
 	var clean_pass_chain := 0
 	var best_clean_pass_chain := 0
 	var crashed := false
 
-	func clean_pass(base_points: int) -> void:
+	func tick(delta: float) -> void:
+		combo_left = maxf(0., combo_left - delta)
+		if combo_left == 0.:
+			multiplier = 1
+			clean_pass_chain = 0
+
+	func clean_pass(base_points: int) -> int:
 		assert(base_points > 0)
 		if crashed:
-			return
-		score += base_points * multiplier
+			return 0
+		var earned := base_points * multiplier
+		score += earned
+		combo_left = COMBO_SECONDS
 		clean_pass_chain += 1
 		best_clean_pass_chain = maxi(best_clean_pass_chain, clean_pass_chain)
 		multiplier = mini(8, multiplier + 1)
+		return earned
 
 	func collision() -> void:
 		crashed = true
+		combo_left = 0.
 		multiplier = 1
 		clean_pass_chain = 0

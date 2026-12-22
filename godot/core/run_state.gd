@@ -1,6 +1,7 @@
 extends RefCounted
 
 signal car_passed(offset_x: float, closing_mps: float)
+signal scored(kind: StringName, points: int)
 
 const Rules = preload("res://godot/core/run_rules.gd")
 const Traffic = preload("res://godot/core/traffic_scheduler.gd")
@@ -17,6 +18,8 @@ const HIGH_LIMIT := Rules.CityMotion.TOP_SPEED
 const CITY_STEP := 1. / 120.
 # Car body (0.93 m) and bike (0.37 m) half-widths leave room to split a row.
 const CITY_CONTACT := 1.30
+# Less than about 60 cm between the handlebar and the car.
+const CLOSE_PASS := 1.9
 const SIGNAL_SECONDS := .8
 const CHANGE_SECONDS := 1.7
 const BLOCK_LENGTH := 288.0
@@ -67,6 +70,7 @@ var traffic_mps: float:
 	get:
 		return ride.traffic_mps if city else 0.
 var wheelie := 0.0
+var boost := 0.
 var _next_city_row := 0.0
 
 
@@ -109,6 +113,7 @@ func start(seed: int, route: int) -> void:
 		if vehicle.active:
 			vehicle.distance = vehicle.bay
 	wheelie = 0.0
+	boost = 0.
 	if city:
 		spawn_vehicle(0 if seed % 2 == 0 else 2, 15.0)
 		_next_city_row = 38.0
@@ -163,6 +168,10 @@ func tick(delta: float, throttle := 0., lift := 0., steer := 0., brake := 0.) ->
 	_step(delta, throttle, lift, steer, brake)
 
 
+func _charge(amount: float) -> void:
+	boost = minf(1., boost + amount)
+
+
 func _path_x(from_x: float, fraction: float, delta: float) -> float:
 	if city:
 		return lerpf(from_x, player_x, fraction)
@@ -177,6 +186,8 @@ func _step(delta: float, throttle: float, lift: float, steer: float, brake: floa
 		ride.tick(delta, elapsed, steer, throttle, brake)
 		var target_lift := 0. if brake > 0. else lift
 		wheelie = move_toward(wheelie, target_lift, delta * (2.4 if target_lift > wheelie else 3.2))
+		_charge(.04 * wheelie * delta)
+		score.tick(delta)
 	else:
 		motion.tick(delta, LANE_SPEED)
 	var forward := (ride.forward_mps if city else speed_mps) * delta
@@ -215,7 +226,10 @@ func _step(delta: float, throttle: float, lift: float, steer: float, brake: floa
 			var pass_x := _path_x(previous_x, fraction, delta)
 			var offset_x := lerpf(from_x, to_x, fraction) - pass_x
 			if absf(offset_x) < PASS_RANGE:
-				score.clean_pass(100)
+				var close := city and absf(offset_x) < CLOSE_PASS
+				var points := score.clean_pass(200 if close else 100)
+				_charge(.14 if close else .06)
+				scored.emit(&"NEAR MISS" if close else &"PASS", points)
 				car_passed.emit(offset_x, travel / delta)
 		if vehicle.distance < -8.0:
 			vehicle.active = false
