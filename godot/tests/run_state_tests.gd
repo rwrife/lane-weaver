@@ -119,6 +119,46 @@ func test_combo() -> void:
 	check(run.boost == 0., "restart empties the meter")
 
 
+func test_ramming() -> void:
+	var run := RunState.new()
+	var wrecks: Array[int] = []
+	run.car_wrecked.connect(func(index: int, _offset: float): wrecks.append(index))
+	for fps in [30, 60, 120]:
+		wrecks.clear()
+		run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+		check(not run.ignite_boost(), "an empty meter cannot ignite")
+		for vehicle in run.vehicles:
+			vehicle.active = false
+		run._next_city_row = 1000.
+		run.boost = RunState.BOOST_MINIMUM
+		run.spawn_vehicle(1, 12.)
+		check(run.ignite_boost() and not run.ignite_boost(), "boost ignites once")
+		for frame in range(fps):
+			run.tick(1. / fps)
+		check(wrecks.size() == 1 and not run.game_over and run.score.score == 300 and run.speed_mps > RunState.HIGH_LIMIT - 1.,
+			"boosting drives through a car once at %d fps" % fps)
+		for frame in range(fps):
+			run.tick(1. / fps)
+			if not run.boosting:
+				break
+		run.spawn_vehicle(1, 3.2)
+		run.tick(.1)
+		check(wrecks.size() == 2 and not run.boosting and not run.game_over, "grace covers the end of a boost")
+		run.tick(RunState.BOOST_GRACE)
+		run.spawn_vehicle(1, 3.2)
+		run.tick(.5)
+		check(run.game_over, "the next car is dangerous again")
+	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	var parked := run.traffic[RunState.VEHICLE_COUNT]
+	run.ride.x = run.lane_x(-1.)
+	run.boost = 1.
+	run.ignite_boost()
+	run.tick(1.15)
+	check(parked.wrecked and parked.active and not run.game_over, "a parked car can be smashed out of its bay")
+	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	check(not parked.wrecked and not run.boosting, "restart repairs the street")
+
+
 func test_divider_camping() -> void:
 	var run := RunState.new()
 	for seed_value in [7, 30, 123, 955]:
@@ -144,6 +184,7 @@ func _initialize() -> void:
 	test_split_row()
 	test_pass_events()
 	test_combo()
+	test_ramming()
 	test_divider_camping()
 	var run := RunState.new()
 	run.start(123, RouteRules.Route.DESERT_CANYON)
