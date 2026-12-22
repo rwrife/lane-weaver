@@ -7,6 +7,8 @@ const Bike = preload("res://godot/art/apex.glb")
 const Wreckage = preload("res://godot/presentation/wreckage.gd")
 const Crash = preload("res://godot/presentation/crash.gd")
 
+signal exploded(tanker: bool)
+
 @onready var street := Street.new()
 var rider: Node3D
 @onready var camera := Camera3D.new()
@@ -229,6 +231,7 @@ func present(state: State, delta: float) -> void:
 		crash = Crash.new()
 		add_child(crash)
 		crash.throw_car = _throw_car
+		crash.exploded.connect(exploded.emit)
 		crash.launch(run,rider,cars,wreckage,camera)
 		trauma = 1.
 

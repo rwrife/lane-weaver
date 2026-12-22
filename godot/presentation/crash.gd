@@ -21,7 +21,7 @@ class TrafficBody extends AnimatableBody3D:
 	var doomed := false
 	var tanker := false
 
-signal exploded
+signal exploded(tanker: bool)
 
 var age := 0.
 var torso: RigidBody3D
@@ -149,7 +149,7 @@ func _explode(body: TrafficBody, away: float, speed: float) -> void:
 	else:
 		throw_car.call(body.index, away, speed)
 	body.queue_free()
-	exploded.emit()
+	exploded.emit(body.tanker)
 	if not torso:
 		return
 	var reach := torso.position - at

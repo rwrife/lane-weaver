@@ -39,6 +39,8 @@ func _ready() -> void:
 	$Chase.reduced_motion = loaded.ok and mix.reducedMotion
 	run.car_wrecked.connect(_smash)
 	run.scored.connect(hud.award)
+	run.scored.connect(func(kind: StringName, _points: int) -> void: audio.play_award(kind, run.score.multiplier))
+	$Chase.exploded.connect(audio.play_wreck)
 	controls.boost_requested.connect(run.ignite_boost)
 	records_button.pressed.connect(_open_history)
 	history.back_requested.connect(_close_history)
@@ -89,6 +91,7 @@ func _process(delta: float) -> void:
 	controls.visible = run.running and not run.paused and not run.game_over
 	hud.visible = controls.visible
 	if controls.visible:
+		audio.update_boost($Chase.rush)
 		controls.show_boost(run.boost, run.can_boost(), run.boosting)
 		hud.present(run.score.multiplier, run.score.combo_left / run.score.COMBO_SECONDS, delta)
 	if not was_game_over and run.game_over:
@@ -103,6 +106,7 @@ func _process(delta: float) -> void:
 func _smash(index: int, offset_x: float) -> void:
 	hit_stop = HIT_STOP * (2.5 if run.traffic[index].tanker else 1.)
 	$Chase.smash(run, index, offset_x)
+	audio.play_wreck(run.traffic[index].tanker)
 
 
 func _save_run() -> void:
