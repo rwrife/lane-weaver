@@ -40,6 +40,7 @@ void fragment() {
 	road = mix(road,vec3(.095,.083,.068)*(.89+.28*lattice+.18*cos(radius*146.)),iron);
 	road = mix(road,vec3(.053+.036*sin(p.y*84.)),grate);
 	ALBEDO = mix(road,vec3(.61,.60,.53),marking);
-	ROUGHNESS = mix(.87-.13*wheelways-.18*iron,.74,marking);
-	SPECULAR = .19;
+	// Polished wheel tracks catch the low sun ahead.
+	ROUGHNESS = mix(.72-.15*wheelways-.14*iron-.12*(1.-patch)+.16*fleck,.6,marking);
+	SPECULAR = .3;
 }

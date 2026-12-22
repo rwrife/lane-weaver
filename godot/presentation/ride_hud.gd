@@ -2,7 +2,6 @@ extends Node2D
 
 const POPUP_SECONDS := .95
 const GOLD := Color("f5ba66")
-const HOT := Color("ff6a3d")
 const INK := Color(.045, .065, .078, .9)
 const HEAT: Array[Color] = [Color.WHITE, Color("ffe3a8"), Color("ffc76b"), Color("ff9f45"), Color("ff6a3d")]
 
@@ -27,7 +26,8 @@ func award(kind: StringName, points: int) -> void:
 	var popup := Callout.new()
 	popup.text = kind
 	popup.points = points
-	popup.color = HOT if kind != &"NEAR MISS" else GOLD
+	# White stays readable over a fireball; gold and orange do not.
+	popup.color = GOLD if kind == &"NEAR MISS" else Color.WHITE
 	# Cars caught in a blast score in the same frame; keep the cause on top.
 	var under_blast := not popups.is_empty() and popups[0].text == "FUEL BLAST" and popups[0].age == 0.
 	popups.insert(int(under_blast), popup)
@@ -55,7 +55,7 @@ func present(new_multiplier: int, combo_fraction: float, delta: float) -> void:
 
 func _centered(text: String, y: float, size: int, color: Color) -> void:
 	var x := get_viewport_rect().size.x * .5 - 200.
-	draw_string_outline(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_CENTER, 400., size, 9, Color(0, 0, 0, color.a * .75))
+	draw_string_outline(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_CENTER, 400., size, 12, Color(0, 0, 0, color.a * .9))
 	draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_CENTER, 400., size, color)
 
 

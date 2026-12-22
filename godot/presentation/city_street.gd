@@ -19,43 +19,59 @@ func _ready() -> void:
 	rng.seed = 19084
 	var renderer := RenderingServer.get_current_rendering_method()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("064582")
-	sky_mat.sky_horizon_color = Color("a1bacd")
-	sky_mat.sky_curve = .055
+	sky_mat.sky_top_color = Color("1f5096")
+	sky_mat.sky_horizon_color = Color("ffb877")
+	sky_mat.sky_curve = .13
+	sky_mat.sun_angle_max = 14.
+	sky_mat.sun_curve = .06
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
-	sky_mat.ground_bottom_color = Color("787d77")
+	sky_mat.ground_bottom_color = Color("6d6258")
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
 	env.sky.sky_material = sky_mat
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("b6cae1")
+	env.ambient_light_color = Color("b9c3e6")
 	env.ambient_light_sky_contribution = 0.
-	env.ambient_light_energy = .44
+	env.ambient_light_energy = .5
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = .86
+	env.tonemap_exposure = .92
 	env.ssao_enabled = renderer == "forward_plus"
 	env.ssao_radius = .85
 	env.ssao_intensity = 1.65
 	env.fog_enabled = true
-	env.fog_light_color = Color("c2d5dd")
-	env.fog_density = 0.00115
+	env.fog_light_color = Color("f7bd8b")
+	env.fog_density = .0012
+	env.fog_sun_scatter = .06
 	env.fog_sky_affect = .08
+	env.glow_enabled = true
+	env.glow_intensity = .4
+	env.glow_bloom = 0.
+	env.glow_hdr_threshold = 1.
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	var atmosphere := WorldEnvironment.new()
 	atmosphere.environment = env
 	add_child(atmosphere)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-51, -38, 0)
-	sun.light_color = Color("fff0da")
+	sun.rotation_degrees = Vector3(-17, 169, 0)
+	sun.light_color = Color("ffc583")
 	# The web renderer lights in sRGB, without Forward+ tone mapping.
-	sun.light_energy = .72 if renderer == "gl_compatibility" else 1.02
+	sun.light_energy = 1. if renderer == "gl_compatibility" else 2.1
 	sun.shadow_enabled = true
 	sun.shadow_opacity = .94
 	sun.shadow_blur = 1.5
-	sun.directional_shadow_max_distance = 74
+	sun.directional_shadow_max_distance = 90
 	sun.shadow_bias = .035
 	add_child(sun)
+	# Sky bounce from behind keeps the rider and the backs of cars readable.
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-32, -24, 0)
+	fill.light_color = Color("a9c4ff")
+	fill.light_energy = .26 if renderer == "gl_compatibility" else .42
+	fill.light_specular = .4
+	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	add_child(fill)
 	var asphalt := MeshInstance3D.new()
 	var ground := PlaneMesh.new()
 	ground.size = Vector2(180, 420)
