@@ -93,6 +93,32 @@ func test_pass_events() -> void:
 		and passes[0].y > 20., "a long frame reports the side and closing speed of the pass once")
 
 
+func test_combo() -> void:
+	var run := RunState.new()
+	var awards := []
+	run.scored.connect(func(kind: StringName, points: int): awards.append([kind, points]))
+	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	for vehicle in run.vehicles:
+		vehicle.active = false
+	run._next_city_row = 1000.
+	run.spawn_vehicle(0, 5.)
+	run.tick(.5)
+	run.ride.x = -1.6
+	run.spawn_vehicle(0, 5.)
+	run.tick(.5)
+	check(awards == [[&"PASS", 100], [&"NEAR MISS", 400]], "threading a gap pays double on top of the combo")
+	check(is_equal_approx(run.boost, .2) and run.score.multiplier == 3, "risky passes fill the boost meter faster")
+	run.tick(3.)
+	check(run.score.multiplier == 3, "a short gap in traffic keeps the combo")
+	run.tick(1.)
+	check(run.score.multiplier == 1 and run.score.clean_pass_chain == 0 and run.score.best_clean_pass_chain == 2
+		and is_equal_approx(run.boost, .2), "waiting drops the combo but keeps the best chain and the boost")
+	run.tick(1., 0., 1.)
+	check(run.boost > .2, "a wheelie builds boost")
+	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	check(run.boost == 0., "restart empties the meter")
+
+
 func test_divider_camping() -> void:
 	var run := RunState.new()
 	for seed_value in [7, 30, 123, 955]:
@@ -117,6 +143,7 @@ func _initialize() -> void:
 	test_city_controls()
 	test_split_row()
 	test_pass_events()
+	test_combo()
 	test_divider_camping()
 	var run := RunState.new()
 	run.start(123, RouteRules.Route.DESERT_CANYON)
