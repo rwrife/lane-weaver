@@ -57,7 +57,8 @@ func _ready() -> void:
 	lamp.material = amber
 	var fleet := preview.traffic.size()
 	for i in range(fleet + Wreckage.POOL):
-		var car := street.make_car(i)
+		var tanker := i < fleet and preview.traffic[i].tanker
+		var car := street.make_tanker() if tanker else street.make_car(i)
 		add_child(car)
 		var indicator := MeshInstance3D.new()
 		indicator.mesh = lamp
@@ -102,7 +103,7 @@ func _present_change(i: int, vehicle: State.Vehicle) -> void:
 		cars[i].rotation.y = 0.
 		return
 	var direction := vehicle.change.to_lane - vehicle.change.from_lane
-	lamp.position = Vector3(.64 * direction, .8, 2.1)
+	lamp.position = Vector3(.64 * direction, .8, 2.7 if vehicle.tanker else 2.1)
 	lamp.visible = fmod(vehicle.change_time, .6) < .38
 	var turn := maxf(0., vehicle.change_time - State.SIGNAL_SECONDS) / State.CHANGE_SECONDS
 	cars[i].rotation.y = -direction * sin(PI * turn) * deg_to_rad(4.)
@@ -149,6 +150,11 @@ func smash(run: State, index: int, offset_x: float) -> void:
 
 
 func _throw_car(index: int, side: float, speed: float) -> void:
+	if preview.traffic[index].tanker:
+		trauma = 1.
+		wreckage.detonate(cars[index].position + Vector3.FORWARD * 3., side, speed * 1.05)
+		cars[index].hide()
+		return
 	var intact := wreckage.launch(cars[index], indicators[index], side, speed)
 	cars[index] = intact.model
 	indicators[index] = intact.lamp

@@ -159,6 +159,34 @@ func test_ramming() -> void:
 	check(not parked.wrecked and not run.boosting, "restart repairs the street")
 
 
+func test_tankers() -> void:
+	var run := RunState.new()
+	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	check(run.vehicles.any(func(v): return v.active and v.tanker), "the city view includes a tanker")
+	for vehicle in run.traffic:
+		vehicle.active = false
+	run.spawn_vehicle(1, 3.2, null, true)
+	run.spawn_vehicle(0, 20.)
+	run.spawn_vehicle(2, 60.)
+	var wrecked: Array[int] = []
+	var kinds: Array[StringName] = []
+	run.car_wrecked.connect(func(index, _x): wrecked.append(index))
+	run.scored.connect(func(kind, _points): kinds.append(kind))
+	run.boost = 1.
+	run.ignite_boost()
+	run.ride.speed_mps = 40.
+	run.tick(.05)
+	check(kinds == [&"FUEL BLAST", &"SMASH"] and wrecked.size() == 2, "a rammed tanker takes nearby traffic with it")
+	check(run.vehicles[1].active and not run.vehicles[1].wrecked, "traffic outside the blast carries on")
+	check(run.score.score == 1600, "each car in the blast raises the combo")
+	run.start(30, RouteRules.Route.COASTAL_METROPOLIS)
+	for vehicle in run.traffic:
+		vehicle.active = false
+	run.spawn_vehicle(1, 3.1, null, true)
+	run.tick(.1)
+	check(run.game_over, "a tanker is deadly without boost")
+
+
 func test_divider_camping() -> void:
 	var run := RunState.new()
 	for seed_value in [7, 30, 123, 955]:
@@ -185,6 +213,7 @@ func _initialize() -> void:
 	test_pass_events()
 	test_combo()
 	test_ramming()
+	test_tankers()
 	test_divider_camping()
 	var run := RunState.new()
 	run.start(123, RouteRules.Route.DESERT_CANYON)

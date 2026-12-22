@@ -28,7 +28,9 @@ func award(kind: StringName, points: int) -> void:
 	popup.text = kind
 	popup.points = points
 	popup.color = HOT if kind != &"NEAR MISS" else GOLD
-	popups.push_front(popup)
+	# Cars caught in a blast score in the same frame; keep the cause on top.
+	var under_blast := not popups.is_empty() and popups[0].text == "FUEL BLAST" and popups[0].age == 0.
+	popups.insert(int(under_blast), popup)
 	if popups.size() > 3:
 		popups.pop_back()
 	queue_redraw()

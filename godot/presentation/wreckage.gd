@@ -18,6 +18,12 @@ class Flight:
 	var age := 0.
 	var parked := false
 
+class Blast:
+	var burst: Burst
+	var speed: float
+	var age := 0.
+
+var blasts: Array[Blast] = []
 var spares: Array[Flight] = []
 var flights: Array[Flight] = []
 var rng := RandomNumberGenerator.new()
@@ -83,6 +89,22 @@ func throw(flight: Flight, side: float, speed: float) -> void:
 		flights.append(flight)
 
 
+# A tanker leaves nothing to throw: just a fireball that rolls on up the road.
+func detonate(at: Vector3, side: float, speed: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var blast := Blast.new()
+	blast.speed = speed
+	blast.burst = Burst.new()
+	blast.burst.scale = Vector3.ONE * 1.9
+	blast.burst.position = at
+	add_child(blast.burst)
+	blast.burst.flash.omni_range = 26.
+	blasts.append(blast)
+	for spread in [-1., 0., 1.]:
+		_shatter(at + Vector3.UP * 1.4, side + spread)
+
+
 func _shatter(at: Vector3, side: float) -> void:
 	var shards := CPUParticles3D.new()
 	shards.mesh = shard
@@ -105,6 +127,14 @@ func _shatter(at: Vector3, side: float) -> void:
 
 
 func advance(delta: float, moved: float, eye_x := 0., eye_z := 3.5, behind := BEHIND) -> void:
+	for blast: Blast in blasts.duplicate():
+		blast.age += delta
+		blast.speed = move_toward(blast.speed, 0., 34. * delta)
+		blast.burst.position.z += moved - blast.speed * delta
+		blast.burst.advance(blast.age)
+		if blast.burst.position.z > behind or not blast.burst.visible:
+			blast.burst.queue_free()
+			blasts.erase(blast)
 	for flight: Flight in flights.duplicate():
 		if flight.parked:
 			continue
@@ -170,5 +200,8 @@ func _retire(flight: Flight) -> void:
 
 
 func clear() -> void:
+	for blast in blasts:
+		blast.burst.queue_free()
+	blasts.clear()
 	while not flights.is_empty():
 		_retire(flights[0])

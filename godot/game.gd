@@ -100,7 +100,7 @@ func _process(delta: float) -> void:
 
 
 func _smash(index: int, offset_x: float) -> void:
-	hit_stop = HIT_STOP
+	hit_stop = HIT_STOP * (2.5 if run.traffic[index].tanker else 1.)
 	$Chase.smash(run, index, offset_x)
 
 
