@@ -12,11 +12,11 @@ stop you. Ram cars into the air. Hit a tanker and take the whole block with it.
 Miss, and the crash is the show. Traffic piles into the wreck behind you while
 the damage bill climbs. How big can you make it?
 
-[![A fuel tanker explodes at 281 km/h as wrecked cars fly past the rider](docs/screenshots/fuel-blast.webp)](https://rwrife.github.io/lane-weaver/)
+[![A fuel tanker explodes at 281 km/h beside the leaning rider](docs/screenshots/fuel-blast.webp)](https://rwrife.github.io/lane-weaver/)
 
 <p>
-  <img src="docs/screenshots/smash.webp" width="49%" alt="Boosting through a red car, which flies up in flames with a fuel tanker ahead">
-  <img src="docs/screenshots/pileup.webp" width="49%" alt="A five-car pile-up after a crash, with the damage bill at $138,800">
+  <img src="docs/screenshots/smash.webp" width="49%" alt="Boosting through a car, which flies up in flames beside the rider">
+  <img src="docs/screenshots/pileup.webp" width="49%" alt="The rider thrown above the trees by a five-car pile-up, with the damage bill at $155,750">
 </p>
 
 ## How to play
