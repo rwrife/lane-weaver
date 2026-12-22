@@ -1,6 +1,7 @@
 extends RefCounted
 
 signal car_passed(offset_x: float, closing_mps: float)
+signal car_wrecked(index: int, offset_x: float)
 signal scored(kind: StringName, points: int)
 
 const Rules = preload("res://godot/core/run_rules.gd")
@@ -20,6 +21,10 @@ const CITY_STEP := 1. / 120.
 const CITY_CONTACT := 1.30
 # Less than about 60 cm between the handlebar and the car.
 const CLOSE_PASS := 1.9
+const BOOST_MINIMUM := .35
+const BOOST_SECONDS := 4.
+# Protection after a boost ends, so it never runs out inside a car.
+const BOOST_GRACE := .5
 const SIGNAL_SECONDS := .8
 const CHANGE_SECONDS := 1.7
 const BLOCK_LENGTH := 288.0
@@ -30,6 +35,7 @@ class Vehicle:
 	var lane := 0.
 	var distance := 0.0
 	var bay := -1
+	var wrecked := false
 	var change: Traffic.LaneChange
 	var change_time := -1.
 
@@ -71,6 +77,8 @@ var traffic_mps: float:
 		return ride.traffic_mps if city else 0.
 var wheelie := 0.0
 var boost := 0.
+var boosting := false
+var ram_grace := 0.
 var _next_city_row := 0.0
 
 
@@ -110,10 +118,13 @@ func start(seed: int, route: int) -> void:
 	game_over = false
 	for vehicle in traffic:
 		vehicle.active = city and vehicle.bay >= 0
+		vehicle.wrecked = false
 		if vehicle.active:
 			vehicle.distance = vehicle.bay
 	wheelie = 0.0
 	boost = 0.
+	boosting = false
+	ram_grace = 0.
 	if city:
 		spawn_vehicle(0 if seed % 2 == 0 else 2, 15.0)
 		_next_city_row = 38.0
@@ -144,6 +155,7 @@ func spawn_vehicle(lane: int, at_distance: float = SPAWN_DISTANCE, change: Traff
 	for vehicle in vehicles:
 		if not vehicle.active:
 			vehicle.active = true
+			vehicle.wrecked = false
 			vehicle.lane = lane
 			vehicle.distance = at_distance
 			vehicle.change = change
@@ -168,8 +180,43 @@ func tick(delta: float, throttle := 0., lift := 0., steer := 0., brake := 0.) ->
 	_step(delta, throttle, lift, steer, brake)
 
 
+func can_boost() -> bool:
+	return city and running and not paused and not game_over and not boosting and boost >= BOOST_MINIMUM
+
+
+func ignite_boost() -> bool:
+	if not can_boost():
+		return false
+	boosting = true
+	return true
+
+
 func _charge(amount: float) -> void:
-	boost = minf(1., boost + amount)
+	if not boosting:
+		boost = minf(1., boost + amount)
+
+
+func _burn(delta: float) -> void:
+	ram_grace = maxf(0., ram_grace - delta)
+	if not boosting:
+		return
+	boost = maxf(0., boost - delta / BOOST_SECONDS)
+	if boost == 0.:
+		boosting = false
+		ram_grace = BOOST_GRACE
+
+
+func _wreck(index: int, offset_x: float) -> void:
+	var vehicle := traffic[index]
+	vehicle.wrecked = true
+	# A parked car keeps its bay so that the next block can fill it again.
+	if vehicle.bay < 0:
+		vehicle.active = false
+	var points := score.clean_pass(300)
+	if boosting:
+		boost = minf(1., boost + .05)
+	scored.emit(&"SMASH", points)
+	car_wrecked.emit(index, offset_x)
 
 
 func _path_x(from_x: float, fraction: float, delta: float) -> float:
@@ -183,7 +230,8 @@ func _step(delta: float, throttle: float, lift: float, steer: float, brake: floa
 	var previous_x := player_x
 	elapsed += delta
 	if city:
-		ride.tick(delta, elapsed, steer, throttle, brake)
+		_burn(delta)
+		ride.tick(delta, elapsed, steer, throttle, brake, boosting)
 		var target_lift := 0. if brake > 0. else lift
 		wheelie = move_toward(wheelie, target_lift, delta * (2.4 if target_lift > wheelie else 3.2))
 		_charge(.04 * wheelie * delta)
@@ -194,7 +242,8 @@ func _step(delta: float, throttle: float, lift: float, steer: float, brake: floa
 	distance += forward
 	var travel := forward - traffic_mps * delta
 	var contact := CITY_CONTACT if city else 1.45
-	for vehicle in traffic:
+	for index in range(traffic.size()):
+		var vehicle := traffic[index]
 		if not vehicle.active:
 			continue
 		var previous := vehicle.distance
@@ -207,19 +256,25 @@ func _step(delta: float, throttle: float, lift: float, steer: float, brake: floa
 			continue
 		var from_x := lane_x(previous_lane)
 		var to_x := lane_x(vehicle.lane)
-		if previous > -3.:
+		if previous > -3. and not vehicle.wrecked:
 			# Sweep only the part of the path alongside the car, including stationary overlap.
 			var enter := maxf(0., (previous - 3.) / advance) if advance > 0. else 0.
 			var leave := minf(1., (previous + 3.) / advance) if advance > 0. else 1.
 			var enter_x := _path_x(previous_x, enter, delta) - lerpf(from_x, to_x, enter)
 			var leave_x := _path_x(previous_x, leave, delta) - lerpf(from_x, to_x, leave)
 			if minf(enter_x, leave_x) < contact and maxf(enter_x, leave_x) > -contact:
-				score.collision()
-				game_over = true
-				return
+				if boosting or ram_grace > 0.:
+					_wreck(index, -(enter_x + leave_x) * .5)
+					if vehicle.bay < 0:
+						continue
+				else:
+					score.collision()
+					game_over = true
+					return
 		if vehicle.bay >= 0:
 			if vehicle.distance < -12.:
 				vehicle.distance += BLOCK_LENGTH
+				vehicle.wrecked = false
 			continue
 		if previous > 1.7 and vehicle.distance <= 1.7:
 			var fraction := (previous - 1.7) / travel
