@@ -18,6 +18,7 @@ var record_error := ""
 var record_summary := ""
 var font: Font
 var hit_stop := 0.
+var shown_damage := 0.
 
 @onready var controls: RideControls = $RideControls
 @onready var hud: RideHud = $RideHud
@@ -162,6 +163,7 @@ func _start_run() -> void:
 	controls.clear()
 	hud.clear()
 	hit_stop = 0.
+	shown_damage = 0.
 	run.start(randi(), RouteRules.Route.COASTAL_METROPOLIS)
 	audio.start_ride(run.speed_mps)
 	$Chase.present(run,0.)
@@ -215,11 +217,14 @@ func _draw() -> void:
 	if $Chase.showing_crash():
 		draw_rect(Rect2(26,26,288,46),ink)
 		label("Enter or tap to ride again",43,56,18)
+		_draw_damage(get_viewport_rect().size)
 	elif not run.running or run.game_over:
 		draw_set_transform(Vector2(_menu_offset(), 0.))
 		draw_rect(Rect2(32,178,432,263),ink)
 		draw_rect(Rect2(32,178,5,263),gold)
-		label("COASTAL METROPOLIS   /   CITY RUN",56,217,17)
+		label("SCORE  %d" % run.score.score if run.game_over else "COASTAL METROPOLIS   /   CITY RUN",56,217,17)
+		if run.game_over and $Chase.crash:
+			draw_string(font,Vector2(250,217),"DAMAGE " + dollars($Chase.crash.damage),HORIZONTAL_ALIGNMENT_RIGHT,195,17,Color("ff8668"))
 		label("RUN OVER" if run.game_over else "LANE WEAVER",56,276,43)
 		label("Press Enter or tap to ride again" if run.game_over else "Press Enter or tap to ride",56,319,20)
 		draw_string(font, Vector2(56,350),record_summary,HORIZONTAL_ALIGNMENT_LEFT,395,14,Color.WHITE)
@@ -265,6 +270,25 @@ func _draw() -> void:
 	if not record_error.is_empty():
 		draw_rect(Rect2(18, 75, 1244, 40), Color("242b33"))
 		label(record_error, 32, 103, 18)
+
+
+func dollars(amount: int) -> String:
+	var digits := str(amount)
+	for i in range(digits.length() - 3, 0, -3):
+		digits = digits.insert(i, ",")
+	return "$" + digits
+
+
+func _draw_damage(size: Vector2) -> void:
+	shown_damage = move_toward(shown_damage, $Chase.crash.damage, 1800.)
+	var y := size.y - 74.
+	var total := dollars(int(shown_damage))
+	draw_string_outline(font,Vector2(0,y),total,HORIZONTAL_ALIGNMENT_CENTER,size.x,64,12,Color(0,0,0,.8))
+	draw_string(font,Vector2(0,y),total,HORIZONTAL_ALIGNMENT_CENTER,size.x,64,Color("ff8a4c"))
+	var count: int = $Chase.crash.wrecks
+	var caption := "DAMAGE   /   %d CAR%s WRECKED" % [count, "" if count == 1 else "S"]
+	draw_string_outline(font,Vector2(0,y+34),caption,HORIZONTAL_ALIGNMENT_CENTER,size.x,20,8,Color(0,0,0,.8))
+	draw_string(font,Vector2(0,y+34),caption,HORIZONTAL_ALIGNMENT_CENTER,size.x,20)
 
 
 func label(text: String, x: float, y: float, size: int) -> void:

@@ -1,19 +1,36 @@
 extends Node3D
 
 const State = preload("res://godot/core/run_state.gd")
-const Street = preload("res://godot/presentation/city_street.gd")
+const Wreckage = preload("res://godot/presentation/wreckage.gd")
 const Burst = preload("res://godot/presentation/impact_burst.gd")
-const DURATION := 3.4
+const DURATION := 4.4
+const REACTION := .3
+const BRAKING := 17.
+const BLAST_GAP := .13
+const BLAST_RADIUS := 7.
+const BIKE_COST := 14500
 const BIKE_PARTS := ["Chassis", "Fairing", "Tail", "Exhaust", "Controls", "FrontWheel", "RearWheel"]
 
 class TrafficBody extends AnimatableBody3D:
 	var model: Node3D
+	var index := -1
+	var spare: Wreckage.Flight
+	var speed := 0.
+	var brakes := false
+	var doomed := false
+
+signal exploded
 
 var age := 0.
 var torso: RigidBody3D
 var limbs := {}
 var moving: Array[TrafficBody] = []
 var traffic_speed := 0.
+var wreckage: Wreckage
+var throw_car: Callable
+var damage := BIKE_COST
+var wrecks := 0
+var next_blast := 0.
 var camera_origin: Vector3
 var camera_fov: float
 var impact: Vector3
@@ -22,8 +39,9 @@ var burst: Burst
 var deflected := false
 
 
-func launch(run: State, bike: Node3D, cars: Array[Node3D], street: Street, camera: Camera3D) -> void:
+func launch(run: State, bike: Node3D, cars: Array[Node3D], pool: Wreckage, camera: Camera3D) -> void:
 	impact = Vector3(run.player_x,0,0)
+	wreckage = pool
 	camera_origin = camera.position
 	camera_fov = camera.fov
 	side = -1. if impact.x > 0. else 1.
@@ -34,9 +52,10 @@ func launch(run: State, bike: Node3D, cars: Array[Node3D], street: Street, camer
 	for edge in [-1,1]:
 		_box(ground,Vector3(.24,.24,165),Vector3(edge*7.37,.12,-60))
 		_box(ground,Vector3(.5,12,165),Vector3(edge*12.,6,-60))
-	_continue_traffic(run,cars,street)
+	_continue_traffic(run,cars)
 	_break_apart(bike,run.speed_mps)
 	bike.hide()
+	_hit_struck_car(run)
 	if DisplayServer.get_name() != "headless":
 		burst = Burst.new()
 		burst.position = impact
@@ -52,7 +71,7 @@ func _box(body: PhysicsBody3D, size: Vector3, offset := Vector3.ZERO) -> void:
 	body.add_child(collider)
 
 
-func _continue_traffic(run: State, cars: Array[Node3D], street: Street) -> void:
+func _continue_traffic(run: State, cars: Array[Node3D]) -> void:
 	var next_lane := clampi(1 + roundi(run.player_x / State.LANE_WIDTH) + int(side),0,2)
 	var following := false
 	for i in range(cars.size()):
@@ -61,20 +80,24 @@ func _continue_traffic(run: State, cars: Array[Node3D], street: Street) -> void:
 			continue
 		if absf(vehicle.lane - next_lane) * State.LANE_WIDTH < 1.86 and vehicle.distance < 0.:
 			following = true
-		if vehicle.bay >= 0:
-			var parked := StaticBody3D.new()
-			parked.position = cars[i].position
-			add_child(parked)
-			_car_shape(parked)
-		else:
-			_moving_car(cars[i])
+		var body := _add_car(cars[i], 0. if vehicle.bay >= 0 else traffic_speed)
+		body.index = i
+		body.brakes = vehicle.distance > 0.
 	# The riding pool retires cars behind the chase camera. Continue the
 	# adjacent lane from outside the frame when there is no trailing car left.
 	if not following:
-		var trailing := street.make_car(5)
-		trailing.position = Vector3(State.lane_x(next_lane),0,8.5)
-		add_child(trailing)
-		_moving_car(trailing)
+		_trailing_car(next_lane, 8.5, traffic_speed)
+	# More drivers arrive too late to stop.
+	_trailing_car(1 if next_lane != 1 else next_lane, 16., traffic_speed * 1.9)
+	_trailing_car(next_lane, 27., traffic_speed * 2.)
+
+
+func _trailing_car(lane: int, z: float, speed: float) -> void:
+	if wreckage.spares.size() < 4:
+		return
+	var spare := wreckage.borrow()
+	spare.model.position = Vector3(State.lane_x(lane), 0, z)
+	_add_car(spare.model, speed).spare = spare
 
 
 func _car_shape(body: PhysicsBody3D) -> void:
@@ -82,7 +105,7 @@ func _car_shape(body: PhysicsBody3D) -> void:
 	_box(body,Vector3(1.47,.48,2.08),Vector3(0,1.23,.17))
 
 
-func _moving_car(model: Node3D) -> void:
+func _add_car(model: Node3D, speed: float) -> TrafficBody:
 	var body := TrafficBody.new()
 	body.sync_to_physics = false
 	body.physics_material_override = PhysicsMaterial.new()
@@ -92,7 +115,61 @@ func _moving_car(model: Node3D) -> void:
 	_car_shape(body)
 	# Keep pooled models in their owner so restarting only removes the crash.
 	body.model = model
+	body.speed = speed
 	moving.append(body)
+	return body
+
+
+func _hit_struck_car(run: State) -> void:
+	var struck: TrafficBody
+	for body in moving:
+		if body.index >= 0 and absf(body.position.x - impact.x) < 2.2 and absf(body.position.z) < 6.:
+			if not struck or absf(body.position.z) < absf(struck.position.z):
+				struck = body
+	if struck:
+		_explode(struck, -side, run.speed_mps * .42)
+
+
+func _explode(body: TrafficBody, away: float, speed: float) -> void:
+	next_blast = age + BLAST_GAP
+	moving.erase(body)
+	wrecks += 1
+	damage += 18200 + wrecks * 3350
+	var at := body.position
+	if body.spare:
+		wreckage.throw(body.spare, away, speed)
+	else:
+		throw_car.call(body.index, away, speed)
+	body.queue_free()
+	exploded.emit()
+	if not torso:
+		return
+	var reach := torso.position - at
+	if age > .3 and Vector2(reach.x, reach.z).length() < BLAST_RADIUS:
+		for limb: RigidBody3D in limbs.values():
+			limb.apply_central_impulse(Vector3(-signf(torso.position.x) * 2.5, 4.6, -2.) * limb.mass)
+
+
+func _pile_up() -> void:
+	if age < next_blast or wreckage.spares.is_empty():
+		return
+	for body in moving:
+		if body.doomed:
+			_explode(body, -side, maxf(8., body.speed))
+			return
+		for flight in wreckage.flights:
+			if flight.parked or flight.center.y > 2.4:
+				continue
+			var gap := body.position - flight.center
+			if absf(gap.x) < 2. and absf(gap.z) < 4.2:
+				_explode(body, signf(gap.x) if gap.x != 0. else side, maxf(8., body.speed * .8))
+				return
+		for other in moving:
+			var gap := body.position - other.position
+			if body != other and body.speed > other.speed and absf(gap.x) < 1.6 and absf(gap.z) < 4.3:
+				other.doomed = true
+				_explode(body, side, body.speed * .8)
+				return
 
 
 func _break_apart(bike: Node3D, speed: float) -> void:
@@ -184,9 +261,12 @@ func _joint(a: RigidBody3D, b: RigidBody3D, pivot: Vector3, swing: float) -> voi
 func _physics_process(delta: float) -> void:
 	age += delta
 	for body in moving:
-		body.position.z -= traffic_speed * delta
+		if body.brakes and age > REACTION:
+			body.speed = move_toward(body.speed, 0., BRAKING * delta)
+		body.position.z -= body.speed * delta
 		body.model.position = body.position
 		body.model.visible = body.position.z < 5. and body.position.z > -State.CITY_VIEW
+	_pile_up()
 	if burst:
 		burst.advance(age)
 	if age >= DURATION:
@@ -199,10 +279,10 @@ func _physics_process(delta: float) -> void:
 func follow(camera: Camera3D) -> void:
 	var reveal := smoothstep(0.,.52,age)
 	var focus := torso.position
-	var offset := Vector3(-side*4.2,3.45,4.1)
+	var offset := Vector3(-side*4.4,4.3,6.6)
 	var eye := focus + offset
 	eye.x = clampf(eye.x,-7.,7.)
-	eye.y = maxf(eye.y,3.45)
+	eye.y = clampf(eye.y,4.,7.)
 	camera.position = camera_origin.lerp(eye,reveal)
 	camera.fov = lerpf(camera_fov,61.,reveal)
 	camera.look_at(focus.lerp(impact+Vector3(0,.96,-1.),(1.-reveal)*.65),Vector3.UP)

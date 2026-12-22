@@ -378,14 +378,18 @@ func _test_game() -> void:
 	check(scene.records.load_book().value.runs.size() == 2, "subsequent run is saved")
 	var crash = chase.crash
 	var bounced := false
-	for frame in range(215):
+	for frame in range(ceili(crash.DURATION * 60.) + 8):
 		await physics_frame
 		if frame == 30:
 			check(crash.torso.position.y > 1.5 and crash.torso.position.z < -2., "rider flies up and forward")
 			check(crash.get_node("FrontWheel").position.distance_to(crash.get_node("RearWheel").position) > 2.,
 				"wheels separate from the frame")
+		if frame == 0:
+			check(crash.wrecks == 1, "the struck car is wrecked at impact")
 		if crash.deflected and crash.torso.position.y > .85:
 			bounced = true
+	check(crash.wrecks >= 3 and crash.damage > 80000, "following traffic piles into the crash")
+	check(chase.cars.all(func(car): return is_instance_valid(car)), "wrecked cars return to the pool")
 	check(bounced, "a moving car deflects the fallen rider back up")
 	check(not chase.showing_crash() and scene.run.distance == 0. and scene.records.load_book().value.runs.size() == 2,
 		"traffic continues without advancing the score or writing duplicate records")
