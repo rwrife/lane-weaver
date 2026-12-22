@@ -63,6 +63,22 @@ func _run_tests() -> void:
 	player.play_pass(1.6, 40.)
 	check(player.passes[1].volume_linear > player.passes[0].volume_linear
 		and player.passes[1].pitch_scale > player.passes[0].pitch_scale, "close, fast passes sound louder and shorter")
+	player.play_award(&"PASS", 1)
+	player.play_award(&"NEAR MISS", 5)
+	check(player.shots[1].pitch_scale > player.shots[0].pitch_scale \
+		and player.shots[1].volume_linear > player.shots[0].volume_linear, "a longer combo and a closer pass ring out more")
+	player.update_boost(1.)
+	player.update_boost(.5)
+	check(player.roar.playing and player.shots[2].stream == RouteAudio.Ignite and not player.shots[3].playing,
+		"a boost ignites once and keeps roaring")
+	var full_music := player.music.volume_linear
+	player.play_wreck(true)
+	player.update_music(0., 1, .01)
+	check(player.shots[4].stream == RouteAudio.Blast and player.music.volume_linear < .6 * full_music,
+		"a tanker blast punches through the music")
+	for wreck in range(20):
+		player.play_wreck(false)
+	check(player.shots.size() == RouteAudio.VOICES, "a pile-up reuses its voices")
 	player.play_lane_change()
 	# Allow the audio mixer to process playback and release it before shutdown.
 	await create_timer(0.25).timeout
@@ -77,6 +93,8 @@ func _run_tests() -> void:
 	player.play_pass(1.6, 40.)
 	check(player.engine.volume_linear == 0. and player.passes[1].volume_linear == 0. and player.music.volume_linear > 0.,
 		"revving and passing respect an independent zero effects level")
+	player.play_wreck(true)
+	check(player.shots.all(func(voice) -> bool: return voice.volume_linear == 0.), "wrecks respect the effects level")
 	player.crash()
 	check(player.effects.volume_linear == 0. and not player.passes[1].playing, "impact respects effects level and cuts off passes")
 	player.effects.stop()

@@ -256,6 +256,7 @@ func test_boost_controls(scene) -> void:
 		press.call()
 		scene._process(.2)
 		check(scene.run.boosting and scene.get_node("Chase").flame.visible, "a full boost lights the exhaust")
+		check(scene.audio.roar.playing, "a boost is heard")
 	scene._start_run()
 	scene._process(0.)
 	check(not scene.get_node("Chase").flame.visible and scene.hud.popups.is_empty(), "retry puts the boost out")
@@ -356,6 +357,7 @@ func _test_game() -> void:
 	scene._process(0.0)
 	check(not scene.audio.engine.playing and not scene.audio.music.playing and scene.audio.effects.playing,
 		"impact replaces the running mix")
+	check(scene.audio.shots.any(func(voice) -> bool: return voice.playing), "the struck car is heard exploding")
 	var book: Dictionary = scene.records.load_book()
 	check(book.ok and book.value.runs.size() == 1, "completed run is persisted")
 	if book.ok and book.value.runs.size() == 1:
