@@ -37,6 +37,13 @@ for the other gap or brake to let the car finish moving across.
 | Brake | Hold **Space**. **MIN** and the white mark show the speed floor as it rises from 72 to 151 km/h. |
 | Wheelie | Hold **S** or **Down**. Release or brake to land. You still need a clear path. |
 | Pause / resume | **Esc** |
+| Retry | **R** while paused or after a crash |
+| Run history | **H** on the title, pause or results screen |
+
+On a gamepad, steer with the left stick or D-pad. Use **RT** for gas,
+**LT** to brake, **X** for a wheelie, **A** for boost, **Start** to pause,
+**Y** to retry and **View** for history. In menus use the arrows or D-pad,
+**Enter** or **A** to choose and **Esc** or **B** to go back.
 
 ### Making a mess
 
@@ -57,7 +64,14 @@ Use both thumbs on the sliders, or drag either one with a mouse.
 Slide **STEER** left or right for a gentle correction or a full lean. On the
 right, slide up from **COAST** to **GAS**, then farther up to raise the front
 wheel. Slide down from **COAST** to brake. Release either slider to return
-it to neutral. Touch pause and native mobile operation are not yet verified.
+it to neutral. Tap **Pause** to stop and **Resume** to continue.
+
+Open **Settings** before a ride, on pause or after a crash. Choose **Controls**
+and select an action, then press a new key or gamepad button. Arrows, stick
+and triggers stay available. **Display** adjusts motion, camera shake, flashes,
+contrast and text size. **Sound** has music, effects and mute controls.
+Changes save locally. If settings cannot be read, the game starts muted and
+asks before replacing them. Native mobile operation is still unverified.
 
 Check **Run history** on the title or results screen to see your distance,
 best clean-pass chain and score. Browser records stay in that browser's site
@@ -81,10 +95,8 @@ controls are not yet available. Unity draft saves are
 not automatically imported. The city ride synthesizes motorcycle revs,
 stereo pass-bys and impact sounds in Godot. `python tools/art/audio.py` renders
 the original soundtrack, explosions and boost sounds with NumPy, SciPy and
-ffmpeg. The game reads saved volume and
-mute settings, but there is no settings menu yet. Route palettes, route selection,
-accessibility and mobile exports remain unported. The Unity scaffold and draft
-work remain for reference, and its legacy
+ffmpeg. Route palettes, route selection and mobile exports remain unported.
+The Unity scaffold and draft work remain for reference, and its legacy
 release workflow does not export the Godot project. Run headless checks with
 `godot --headless --path . --editor --import` followed by each script under
 `godot/tests`. The Unity-specific plans below are historical.

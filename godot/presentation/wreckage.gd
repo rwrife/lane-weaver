@@ -23,6 +23,7 @@ class Blast:
 	var speed: float
 	var age := 0.
 
+var limit_flashes := true
 var blasts: Array[Blast] = []
 var spares: Array[Flight] = []
 var flights: Array[Flight] = []
@@ -79,7 +80,7 @@ func throw(flight: Flight, side: float, speed: float) -> void:
 	flight.velocity = Vector3(side * rng.randf_range(5., 10.), rng.randf_range(10., 16.), -speed * rng.randf_range(1.04, 1.22))
 	flight.spin = Vector3(rng.randf_range(-7., -3.), side * rng.randf_range(-4., 1.), -side * rng.randf_range(3., 8.))
 	flight.age = 0.
-	if DisplayServer.get_name() != "headless":
+	if not limit_flashes and DisplayServer.get_name() != "headless":
 		flight.burst = Burst.new()
 		flight.burst.scale = Vector3.ONE * .62
 		flight.burst.position = flight.center
@@ -91,7 +92,7 @@ func throw(flight: Flight, side: float, speed: float) -> void:
 
 # A tanker leaves nothing to throw: just a fireball that rolls on up the road.
 func detonate(at: Vector3, side: float, speed: float) -> void:
-	if DisplayServer.get_name() == "headless":
+	if limit_flashes or DisplayServer.get_name() == "headless":
 		return
 	var blast := Blast.new()
 	blast.speed = speed

@@ -64,7 +64,7 @@ func launch(run: State, bike: Node3D, cars: Array[Node3D], pool: Wreckage, camer
 	_break_apart(bike,run.speed_mps)
 	bike.hide()
 	_hit_struck_car(run)
-	if DisplayServer.get_name() != "headless":
+	if not pool.limit_flashes and DisplayServer.get_name() != "headless":
 		burst = Burst.new()
 		burst.position = impact
 		add_child(burst)

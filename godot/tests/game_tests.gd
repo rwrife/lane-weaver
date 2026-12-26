@@ -23,6 +23,200 @@ func _initialize() -> void:
 	_test_game.call_deferred()
 
 
+# Exercise the viewport and GUI as well as the direct simulation checks below.
+func send(event: InputEvent) -> void:
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func key(code: Key, pressed: bool, echo := false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.echo = echo
+	event.pressed = pressed
+	send(event)
+
+
+func tap_key(code: Key) -> void:
+	key(code, true)
+	key(code, false)
+
+
+func pad(code: JoyButton) -> void:
+	for pressed in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.device = 2
+		event.button_index = code
+		event.pressed = pressed
+		send(event)
+
+
+func axis(code: JoyAxis, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.device = 2
+	event.axis = code
+	event.axis_value = value
+	send(event)
+
+
+func finger(index: int, point: Vector2, pressed := true, canceled := false) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = point
+	event.pressed = pressed
+	event.canceled = canceled
+	send(event)
+
+
+func test_menu(scene) -> void:
+	var menu = scene.menu
+	check(menu.primary.has_focus(), "title focuses Ride")
+	tap_key(KEY_DOWN)
+	tap_key(KEY_ENTER)
+	check(menu.page == "Settings" and not scene.run.running, "focused Settings consumes Enter")
+	tap_key(KEY_ENTER)
+	tap_key(KEY_ENTER)
+	tap_key(KEY_DOWN)
+	tap_key(KEY_ENTER)
+	tap_key(KEY_DOWN)
+	tap_key(KEY_DOWN)
+	tap_key(KEY_ENTER)
+	tap_key(KEY_DOWN)
+	tap_key(KEY_RIGHT)
+	var chase = scene.get_node("Chase")
+	check(chase.reduced_motion and not chase.camera_shake and chase.wreckage.limit_flashes
+		and scene.hud.high_contrast and scene.controls.text_scale > 1., "display options reach the scene")
+	tap_key(KEY_ESCAPE)
+	pad(JOY_BUTTON_DPAD_DOWN)
+	pad(JOY_BUTTON_A)
+	pad(JOY_BUTTON_A)
+	pad(JOY_BUTTON_DPAD_DOWN)
+	pad(JOY_BUTTON_DPAD_LEFT)
+	pad(JOY_BUTTON_DPAD_DOWN)
+	pad(JOY_BUTTON_DPAD_RIGHT)
+	check(menu.page == "Sound" and not scene.audio.muted and scene.audio.music_volume < .65
+		and scene.audio.sfx_volume > .7, "gamepad adjusts both levels and mute")
+	pad(JOY_BUTTON_B)
+	pad(JOY_BUTTON_DPAD_DOWN)
+	pad(JOY_BUTTON_A)
+	pad(JOY_BUTTON_A)
+	tap_key(KEY_D)
+	check(menu.page == "Bind" and menu.notice.visible and menu.prefs.leftKey == KEY_A,
+		"duplicate key reports a conflict without changing steering")
+	tap_key(KEY_J)
+	tap_key(KEY_ENTER)
+	pad(JOY_BUTTON_X)
+	check(menu.notice.visible and menu.prefs.leftPad == JOY_BUTTON_DPAD_LEFT, "button conflict")
+	pad(JOY_BUTTON_LEFT_STICK)
+	check(menu.page == "Controls" and menu.bindings.left.has_focus(), "return focus to remapped row")
+	pad(JOY_BUTTON_B)
+	pad(JOY_BUTTON_B)
+	check(menu.hints.text.contains("L3") and menu.primary.text.contains("[ A ]"), "updated pad hints")
+	tap_key(KEY_H)
+	check(scene.history.visible and not menu.visible, "history shortcut")
+	tap_key(KEY_ESCAPE)
+	check(menu.hints.text.contains("J") and scene.records_button.has_focus(), "keyboard hints and focus return")
+
+
+func test_mixed_input(scene) -> void:
+	var run = scene.run
+	var chase = scene.get_node("Chase")
+	check(scene.menu.prefs.leftKey == KEY_J and scene.menu.prefs.leftPad == JOY_BUTTON_LEFT_STICK
+		and chase.reduced_motion and scene.audio.music_volume < .65, "restart restores controls, display and sound")
+	tap_key(KEY_ENTER)
+	key(KEY_A, true)
+	scene._process(.1)
+	check(run.running and run.ride.heading == 0., "old key no longer steers")
+	key(KEY_A, false)
+	key(KEY_J, true)
+	check(Input.is_action_pressed("left"), "remapped key steers")
+	key(KEY_LEFT, true)
+	key(KEY_J, false)
+	key(KEY_W, true)
+	scene._process(.2)
+	check(run.ride.heading == -run.ride.MAX_HEADING and run.speed_mps > 27.
+		and not chase.speed_fx.visible and absf(chase.bank) < .3 and is_zero_approx(chase.camera.basis.x.y),
+		"arrow survives alternate key release, reduced motion preserves full steering")
+	key(KEY_LEFT, false)
+	key(KEY_W, false)
+	axis(JOY_AXIS_LEFT_X, .575)
+	axis(JOY_AXIS_TRIGGER_RIGHT, .525)
+	var speed: float = run.speed_mps
+	scene._process(.2)
+	check(is_equal_approx(run.ride.heading, run.ride.MAX_HEADING * .5)
+		and is_equal_approx(run.speed_mps, speed + .9), "half stick and trigger after dead zones")
+	axis(JOY_AXIS_TRIGGER_LEFT, .525)
+	key(KEY_S, true)
+	scene._process(.2)
+	check(is_equal_approx(run.speed_mps, speed - .9) and run.wheelie == 0., "analog brake wins over gas and lift")
+	key(KEY_S, false)
+	Input.joy_connection_changed.emit(2, false)
+	scene._process(.1)
+	check(run.ride.heading == 0. and scene._brake_strength() == 0. and not Input.is_action_pressed("throttle"),
+		"disconnect releases analog input")
+	finger(0, Vector2(70, 640))
+	finger(1, Vector2(1200, 325))
+	check(scene.controls.steer < -.9 and scene.controls.lift == 1., "two thumbs steer and lift")
+	finger(1, Vector2.ZERO, false, true)
+	check(scene.controls.lift == 0. and scene.controls.steer < -.9, "cancel releases only its thumb")
+	var pause: Vector2 = scene.pause_button.get_global_rect().get_center()
+	finger(2, pause)
+	finger(2, pause, false)
+	finger(0, Vector2.ZERO, false)
+	tap_key(KEY_SPACE)
+	check(run.paused and scene.controls.steer == 0. and scene.audio.music.stream_paused,
+		"touch pause clears and Space stays paused")
+	pad(JOY_BUTTON_BACK)
+	check(scene.history.visible and run.paused, "pad history shortcut keeps the ride paused")
+	pad(JOY_BUTTON_B)
+	pad(JOY_BUTTON_START)
+	key(KEY_W, true)
+	scene._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(not run.paused and not Input.is_action_pressed("throttle"), "resume and loss of focus")
+	key(KEY_W, true, true)
+	check(not Input.is_action_pressed("throttle"), "key repeat cannot restore cleared throttle")
+	key(KEY_W, false)
+	finger(0, pause)
+	finger(0, pause, false)
+	check(run.paused, "one tap including emulated mouse pauses exactly once")
+	tap_key(KEY_R)
+	check(not run.paused and run.distance == 0. and not scene.audio.engine.stream_paused
+		and scene.records.load_book().value.runs.is_empty(), "retry discards the unfinished run")
+
+
+func test_preferences(path: String, settings_path: String) -> void:
+	var packed := load("res://godot/main.tscn") as PackedScene
+	for step in range(3):
+		var scene = packed.instantiate()
+		scene.records = RecordStore.new(path)
+		scene.settings = SettingsStore.new(settings_path)
+		if step == 2:
+			var file := FileAccess.open(settings_path, FileAccess.WRITE)
+			file.store_string("{")
+			file.close()
+		root.add_child(scene)
+		scene.set_process(false)
+		await process_frame
+		match step:
+			0:
+				test_menu(scene)
+			1:
+				test_mixed_input(scene)
+			2:
+				check(scene.menu.notice.visible and scene.audio.muted, "bad file is visible and muted")
+				tap_key(KEY_DOWN)
+				tap_key(KEY_ENTER)
+				tap_key(KEY_ENTER)
+				tap_key(KEY_ENTER)
+				check(FileAccess.get_file_as_string(settings_path) == "{", "cancel is the safe default")
+				tap_key(KEY_ENTER)
+				tap_key(KEY_UP)
+				tap_key(KEY_ENTER)
+				check(scene.settings.load_settings().ok and not scene.menu.notice.visible, "explicit settings recovery")
+		scene.free()
+
+
 func test_ride_audio(scene) -> void:
 	var audio = scene.audio
 	check(audio.engine.playing and audio.engine.volume_linear == 0. and audio.music.volume_linear == 0.,
@@ -34,7 +228,7 @@ func test_ride_audio(scene) -> void:
 	scene._process(1.)
 	check(audio.engine.volume_linear > 0. and audio.passes[0].playing and audio.passes[1].playing,
 		"both cars in a split sound over the engine")
-	scene._unhandled_input(action("ui_cancel"))
+	scene._unhandled_input(action("pause"))
 	check(audio.engine.stream_paused and audio.music.stream_paused and audio.passes[0].stream_paused,
 		"pause freezes the engine, background and current pass")
 	scene._unhandled_input(action("ui_accept"))
@@ -52,10 +246,10 @@ func test_lean(scene) -> void:
 			chase.present(scene.run, 0.)
 			if fast:
 				scene.run.ride.speed_mps = scene.run.HIGH_LIMIT
-			Input.action_press("ui_right")
+			Input.action_press("right")
 			for frame in range(roundi(.2 * fps)):
 				scene._process(1. / fps)
-			Input.action_release("ui_right")
+			Input.action_release("right")
 			var forward: Vector3 = -chase.rider.basis.z
 			check(forward.x > 0. and forward.z < -.95 and chase.rider.basis.y.x > 0.,
 				"right steering points forward and leans right")
@@ -69,12 +263,12 @@ func test_lean(scene) -> void:
 			check(absf(chase.bank) < .02 and is_zero_approx(chase.rider.basis.z.x),
 				"release settles sway and yaw")
 	scene._start_run()
-	Input.action_press("ui_down")
+	Input.action_press("wheelie")
 	scene._process(.45)
-	Input.action_press("ui_left")
+	Input.action_press("left")
 	scene._process(.2)
-	Input.action_release("ui_left")
-	Input.action_release("ui_down")
+	Input.action_release("left")
+	Input.action_release("wheelie")
 	var wheels: Vector3 = chase.wheels[1].global_position - chase.wheels[0].global_position
 	check(wheels.y > .65 and wheels.x < 0. and is_equal_approx(atan2(wheels.x,-wheels.z), scene.run.ride.heading),
 		"banking mid-wheelie preserves the steering angle and rear pivot")
@@ -130,7 +324,7 @@ func test_sliders(scene) -> void:
 	check(controls.brake == 0., "cancelling a touch releases the brake")
 	touch(scene, 0, Vector2(350, 650))
 	touch(scene, 1, Vector2(1200, 340))
-	scene._unhandled_input(action("ui_cancel"))
+	scene._unhandled_input(action("pause"))
 	scene._process(.01)
 	check(not controls.visible and controls.steer == 0. and controls.throttle == 0. and controls.lift == 0.,
 		"pause hides and resets both rails")
@@ -228,7 +422,7 @@ func test_wreckage(scene) -> void:
 	check(before.has(struck) and not chase.cars.has(struck) and struck.visible and struck.position.y > .7,
 		"the car the rider hit leaves the road, and its slot gets an intact one")
 	var height := struck.position.y
-	scene._unhandled_input(action("ui_cancel"))
+	scene._unhandled_input(action("pause"))
 	scene._process(.5)
 	check(struck.position.y == height, "pause freezes a wreck in the air")
 	scene._unhandled_input(action("ui_accept"))
@@ -248,7 +442,7 @@ func test_boost_controls(scene) -> void:
 		press.call()
 		check(not scene.run.boosting, "an empty boost does nothing")
 		scene.run.boost = 1.
-		scene._unhandled_input(action("ui_cancel"))
+		scene._unhandled_input(action("pause"))
 		press.call()
 		check(not scene.run.boosting and scene.run.paused, "boost cannot start while paused")
 		scene._unhandled_input(action("ui_accept"))
@@ -277,6 +471,8 @@ func _test_game() -> void:
 	var mix := SettingsStore.defaults()
 	mix.muteAll = true
 	check(scene.settings.save_settings(mix).ok, "prepare muted start")
+	await test_preferences(path, settings_path)
+	check(scene.settings.save_settings(mix).ok, "restore muted fixture")
 	root.add_child(scene)
 	check(scene.record_summary == "NO RECORDS YET", "empty history is shown")
 	scene.records_button.pressed.emit()
@@ -293,9 +489,9 @@ func _test_game() -> void:
 	var chase = scene.get_node("Chase")
 	check(scene.run.city and chase.camera.position.y > 1.65 and chase.camera.position.z > 0,
 		"city ride starts with the camera above and behind the rider")
-	Input.action_press("ui_left")
+	Input.action_press("left")
 	scene._process(.1)
-	Input.action_release("ui_left")
+	Input.action_release("left")
 	var first = scene.run.vehicles[0]
 	check(chase.cars[0].visible and is_equal_approx(chase.cars[0].position.z, -first.distance) and \
 		is_equal_approx(chase.cars[0].position.x,(first.lane-1)*scene.run.LANE_WIDTH), "traffic models follow collision positions")
@@ -319,11 +515,11 @@ func _test_game() -> void:
 	Input.action_release("brake")
 	check(scene.run.speed_mps == scene.run.ride.minimum_mps, "braking reaches the rising minimum")
 	scene._start_run()
-	Input.action_press("ui_up")
-	Input.action_press("ui_down")
+	Input.action_press("throttle")
+	Input.action_press("wheelie")
 	scene._process(.5)
-	Input.action_release("ui_up")
-	Input.action_release("ui_down")
+	Input.action_release("throttle")
+	Input.action_release("wheelie")
 	check(chase.wheels[1].global_position.y > .9 and is_equal_approx(chase.wheels[0].global_position.y,.322) \
 		and scene.run.speed_mps > 30., "wheelie pivots around the rear axle while accelerating")
 	scene._process(.4)
@@ -333,7 +529,7 @@ func _test_game() -> void:
 	var parked_model = chase.cars[scene.run.VEHICLE_COUNT]
 	check(parked_model.visible and is_equal_approx(parked_model.position.z,scene.run.distance-parked.bay) \
 		and is_equal_approx(parked_model.position.x,scene.run.lane_x(-1)), "parking collisions match the model")
-	scene._unhandled_input(action("ui_cancel"))
+	scene._unhandled_input(action("pause"))
 	check(scene.run.paused, "cancel pauses")
 	scene._unhandled_input(space)
 	check(scene.run.paused, "brake does not double as resume")

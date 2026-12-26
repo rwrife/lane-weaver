@@ -31,7 +31,25 @@ func _initialize() -> void:
 	settings.musicVolume = 0.65
 	settings.leftKey = 0
 	check(not store.save_settings(settings).ok, "reject invalid key")
+	var legacy := Store.defaults()
+	legacy.leftKey = KEY_J
+	legacy.erase("cameraShake")
+	for field in Store.Bindings.defaults():
+		if field not in ["leftKey", "rightKey"]:
+			legacy.erase(field)
+	var original := JSON.stringify(legacy)
 	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(original)
+	file.close()
+	loaded = store.load_settings()
+	check(loaded.ok and loaded.value.leftKey == KEY_J and loaded.value.cameraShake
+		and loaded.value.brakeKey == KEY_SPACE and loaded.value.pausePad == JOY_BUTTON_START
+		and FileAccess.get_file_as_string(path) == original, "extend version 1 in memory only")
+	for bad in [{"cameraShake": 1}, {"brakeKey": KEY_J}, {"pauseKey": KEY_ENTER},
+			{"historyKey": KEY_UP}, {"retryPad": JOY_BUTTON_B}, {"leftPad": .5}, {"boostPad": 99}]:
+		check(not store.save_settings(legacy.merged(bad, true)).ok, "reject invalid setting %s" % [bad])
+	check(FileAccess.get_file_as_string(path) == original, "bad options preserve prior settings")
+	file = FileAccess.open(path, FileAccess.WRITE)
 	file.store_string("{")
 	file.close()
 	check(not store.load_settings().ok, "report corrupt settings")
