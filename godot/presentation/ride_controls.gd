@@ -20,6 +20,9 @@ const GOLD := Color("f5ba66")
 const CORAL := Color("ff8668")
 const TRACK := Color(1, 1, 1, .32)
 
+var high_contrast := false
+var text_scale := 1.
+var boost_hint := ""
 var steer := 0.
 var throttle := 0.
 var lift := 0.
@@ -124,17 +127,21 @@ func _thumb(at: Vector2, color: Color, held: bool) -> void:
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
-	draw_rect(BOOST, INK)
+	var ink := Color.BLACK if high_contrast else INK
+	draw_rect(BOOST, ink)
 	var charge := CORAL if boosting or boost_ready else GOLD
 	charge.a = .95 if boosting or boost_ready else .5
 	draw_rect(Rect2(BOOST.position, Vector2(BOOST.size.x * boost, BOOST.size.y)), charge)
-	var prompt := "SMASH!" if boosting else "TAP TO BOOST" if boost_ready else "BOOST"
-	draw_string_outline(font, Vector2(26, 531), prompt, HORIZONTAL_ALIGNMENT_CENTER, BOOST.size.x, 30, 6, INK)
-	draw_string(font, Vector2(26, 531), prompt, HORIZONTAL_ALIGNMENT_CENTER, BOOST.size.x, 30)
-	draw_rect(STEERING, INK)
-	draw_string(font, Vector2(43, 608), "L", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
-	draw_string(font, Vector2(26, 608), "STEER", HORIZONTAL_ALIGNMENT_CENTER, STEERING.size.x, 20, GOLD)
-	draw_string(font, Vector2(353, 608), "R", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+	var prompt := "SMASH!" if boosting else "BOOST"
+	if boost_ready:
+		prompt = "TAP TO BOOST" if boost_hint.is_empty() else boost_hint + "   BOOST"
+	var size := mini(36, roundi(30 * text_scale))
+	draw_string_outline(font, Vector2(26, 531), prompt, HORIZONTAL_ALIGNMENT_CENTER, BOOST.size.x, size, 6, INK)
+	draw_string(font, Vector2(26, 531), prompt, HORIZONTAL_ALIGNMENT_CENTER, BOOST.size.x, size)
+	draw_rect(STEERING, ink)
+	draw_string(font, Vector2(43, 608), "L", HORIZONTAL_ALIGNMENT_LEFT, -1, mini(26, roundi(20 * text_scale)))
+	draw_string(font, Vector2(26, 608), "STEER", HORIZONTAL_ALIGNMENT_CENTER, STEERING.size.x, mini(26, roundi(20 * text_scale)), GOLD)
+	draw_string(font, Vector2(353, 608), "R", HORIZONTAL_ALIGNMENT_LEFT, -1, mini(26, roundi(20 * text_scale)))
 	var end := Vector2.RIGHT * TURN
 	draw_line(CENTER - end, CENTER + end, TRACK, 8.)
 	for tick: float in [-1., -.5, 0., .5, 1.]:
@@ -145,7 +152,7 @@ func _draw() -> void:
 	_thumb(knob, GOLD, _steering_id != FREE)
 
 	draw_set_transform(_power_offset)
-	draw_rect(POWER, INK)
+	draw_rect(POWER, ink)
 	var top := NEUTRAL + Vector2.UP * LIFT_END
 	draw_line(top, NEUTRAL + Vector2.DOWN * BRAKE, TRACK, 8.)
 	draw_line(top, NEUTRAL + Vector2.UP * LIFT_START, GOLD, 8.)
@@ -162,4 +169,4 @@ func _draw() -> void:
 func _mark(text: String, travel: float, color: Color) -> void:
 	var point := NEUTRAL + Vector2.UP * travel
 	draw_line(point + Vector2.LEFT * 14., point + Vector2.RIGHT * 14., color, 3.)
-	draw_string(ThemeDB.fallback_font, point + Vector2(-136, 7), text, HORIZONTAL_ALIGNMENT_RIGHT, 96, 19, color)
+	draw_string(ThemeDB.fallback_font, point + Vector2(-144, 8), text, HORIZONTAL_ALIGNMENT_RIGHT, 110, mini(23, roundi(19 * text_scale)), color)

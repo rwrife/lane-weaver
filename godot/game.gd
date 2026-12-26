@@ -8,9 +8,12 @@ const RouteAudio = preload("res://godot/presentation/route_audio.gd")
 const RunHistory = preload("res://godot/presentation/run_history.gd")
 const RideControls = preload("res://godot/presentation/ride_controls.gd")
 const RideHud = preload("res://godot/presentation/ride_hud.gd")
+const Bindings = preload("res://godot/core/ride_bindings.gd")
+const RideMenu = preload("res://godot/presentation/ride_menu.gd")
 const HIT_STOP := .07
 const CITY_NAME := "Coastal Metropolis"
 
+var bindings := Bindings.new()
 var run := RunState.new()
 var records := RecordStore.new()
 var settings := SettingsStore.new()
@@ -24,43 +27,74 @@ var shown_damage := 0.
 @onready var hud: RideHud = $RideHud
 @onready var audio: RouteAudio = $RouteAudio
 @onready var fullscreen: Button = $Interface/Fullscreen
-@onready var records_button: Button = $Interface/RecordsButton
+@onready var pause_button: Button = $Interface/Pause
+@onready var menu: RideMenu = $Interface/Menu
+@onready var records_button := menu.records_button
 @onready var history: RunHistory = $Interface/RunHistory
 
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
-	var loaded := settings.load_settings()
-	if not loaded.ok:
-		push_warning("Could not read audio settings; starting muted: " + loaded.error)
-	var mix: Dictionary = loaded.value if loaded.ok else SettingsStore.defaults()
-	audio.configure(RouteRules.Route.COASTAL_METROPOLIS, mix.musicVolume, mix.sfxVolume, not loaded.ok or mix.muteAll)
+	menu.setup(settings)
+	var mix := menu.prefs
+	audio.configure(RouteRules.Route.COASTAL_METROPOLIS, mix.musicVolume, mix.sfxVolume, mix.muteAll)
+	menu.preferences_changed.connect(_apply_preferences)
+	menu.ride_requested.connect(_ride)
+	menu.retry_requested.connect(_start_run)
+	menu.history_requested.connect(_open_history)
+	pause_button.pressed.connect(_toggle_pause)
+	Input.joy_connection_changed.connect(_connection_changed)
+	_apply_preferences()
 	run.car_passed.connect(audio.play_pass)
-	$Chase.reduced_motion = loaded.ok and mix.reducedMotion
 	run.car_wrecked.connect(_smash)
 	run.scored.connect(hud.award)
 	run.scored.connect(func(kind: StringName, _points: int) -> void: audio.play_award(kind, run.score.multiplier))
 	$Chase.exploded.connect(audio.play_wreck)
 	controls.boost_requested.connect(run.ignite_boost)
-	records_button.pressed.connect(_open_history)
 	history.back_requested.connect(_close_history)
-	if OS.has_feature("web") and JavaScriptBridge.get_interface("document").fullscreenEnabled:
+	if _can_fullscreen():
 		fullscreen.show()
 		fullscreen.pressed.connect(_toggle_fullscreen)
 	get_viewport().size_changed.connect(_layout)
-	_layout()
 	_refresh_records()
-	queue_redraw()
+	_home()
+
+
+func _apply_preferences() -> void:
+	var prefs := menu.prefs
+	audio.set_volumes(prefs.musicVolume, prefs.sfxVolume, prefs.muteAll)
+	$Chase.reduced_motion = prefs.reducedMotion
+	$Chase.camera_shake = prefs.cameraShake
+	$Chase.wreckage.limit_flashes = prefs.limitFlashes
+	hud.reduced_motion = prefs.reducedMotion
+	hud.high_contrast = prefs.highContrast
+	controls.high_contrast = prefs.highContrast
+	_layout()
 
 
 func _layout() -> void:
-	records_button.position.x = 56. + _menu_offset()
+	var view := get_viewport_rect().size
+	var factor: float = menu.prefs.textScale * (1.3 if view.y > view.x else 1.)
+	hud.text_scale = factor
+	controls.text_scale = factor
+	pause_button.theme = menu.theme
+	pause_button.add_theme_font_size_override("font_size", mini(30, roundi(22 * factor)))
+	pause_button.size = Vector2(192, 80)
+	pause_button.position = Vector2(view.x - pause_button.size.x - 26, 26)
+	fullscreen.position.y = 114. if pause_button.visible else 26.
+	history.set_readability(factor, menu.prefs.highContrast, menu.theme)
 	queue_redraw()
 
 
-func _menu_offset() -> float:
-	var size := get_viewport_rect().size
-	return (size.x - 432.) * .5 - 32. if size.x < size.y else 0.
+func _home() -> void:
+	var details := record_summary if not record_error else record_error
+	if run.game_over:
+		details = "SCORE %d    DAMAGE %s\n" % [run.score.score, dollars($Chase.crash.damage)] + details
+	elif run.paused:
+		details = "%d m    /    %d pts" % [int(run.distance), run.score.score]
+	menu.home("RUN OVER" if run.game_over else ("PAUSED" if run.paused else "LANE WEAVER"), details)
+	records_button.show()
+	_layout()
 
 
 func _toggle_fullscreen() -> void:
@@ -73,17 +107,15 @@ func _process(delta: float) -> void:
 	if fullscreen.visible:
 		fullscreen.text = "Exit full screen" if get_window().mode == Window.MODE_FULLSCREEN else "Full screen"
 	var was_game_over: bool = run.game_over
-	var steer := Input.get_axis("ui_left", "ui_right")
-	steer += float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
-	var gas := Input.is_action_pressed("ui_up") or Input.is_physical_key_pressed(KEY_W)
-	var lift := Input.is_action_pressed("ui_down") or Input.is_physical_key_pressed(KEY_S)
-	var throttle := 1. if gas else controls.throttle
+	var steer := Input.get_axis("left", "right") + controls.steer
+	var throttle := maxf(Input.get_action_strength("throttle"), controls.throttle)
+	var lift := maxf(Input.get_action_strength("wheelie"), controls.lift)
 	var brake := _brake_strength()
 	var ride_delta := delta
 	if hit_stop > 0. and not run.paused:
 		hit_stop -= delta
 		ride_delta *= .2
-	run.tick(ride_delta, throttle, 1. if lift else controls.lift, steer + controls.steer, brake)
+	run.tick(ride_delta, throttle, lift, steer, brake)
 	if run.running and not run.paused and not run.game_over:
 		audio.update_music($Chase.rush, run.score.multiplier, delta)
 		audio.update_engine(run.speed_mps, 0. if brake > 0. else throttle, delta)
@@ -96,10 +128,11 @@ func _process(delta: float) -> void:
 		hud.present(run.score.multiplier, run.score.combo_left / run.score.COMBO_SECONDS, delta)
 	if not was_game_over and run.game_over:
 		audio.crash()
-		controls.clear()
+		_clear_inputs()
+		pause_button.hide()
 		_save_run()
-	if run.game_over and not history.visible and not $Chase.showing_crash():
-		records_button.show()
+	if run.game_over and not menu.visible and not history.visible and not $Chase.showing_crash():
+		_home()
 	queue_redraw()
 
 
@@ -154,18 +187,44 @@ func _record_failed(message: String) -> void:
 
 
 func _open_history() -> void:
+	_prompts()
+	menu.hide()
 	records_button.hide()
+	fullscreen.hide()
 	history.open(records)
 
 
 func _close_history() -> void:
 	history.hide()
+	menu.show()
 	records_button.show()
+	records_button.grab_focus()
+	fullscreen.visible = _can_fullscreen()
+
+
+func _can_fullscreen() -> bool:
+	return OS.has_feature("web") and JavaScriptBridge.get_interface("document").fullscreenEnabled
+
+
+func _ride() -> void:
+	if run.paused:
+		_toggle_pause()
+	else:
+		_start_run()
+
+
+func _hide_menu() -> void:
+	menu.hide()
+	records_button.hide()
+	pause_button.show()
+	_clear_inputs()
+	_prompts()
 
 
 func _start_run() -> void:
-	records_button.hide()
-	controls.clear()
+	if run.paused:
+		audio.set_paused(false)
+	_hide_menu()
 	hud.clear()
 	hit_stop = 0.
 	shown_damage = 0.
@@ -178,37 +237,103 @@ func _toggle_pause() -> void:
 	if run.running and not run.game_over:
 		run.toggle_pause()
 		audio.set_paused(run.paused)
+		if run.paused:
+			_clear_inputs()
+			pause_button.hide()
+			_home()
+		else:
+			_hide_menu()
 
 
 func _brake_strength() -> float:
-	return 1. if Input.is_action_pressed("brake") else controls.brake
+	return maxf(Input.get_action_strength("brake"), controls.brake)
+
+
+func _clear_inputs() -> void:
+	controls.clear()
+	bindings.clear()
+
+
+func _connection_changed(_id: int, connected: bool) -> void:
+	if not connected:
+		_clear_inputs()
+		_device("Keyboard")
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and controls:
-		controls.clear()
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and controls:
+		_clear_inputs()
+
+
+func _device(name: String) -> void:
+	if menu.device != name:
+		menu.device = name
+		menu.refresh_prompts()
+		_prompts()
+
+
+func _prompts() -> void:
+	var pause := menu.hint("pause")
+	pause_button.text = "Pause" if pause.is_empty() else "Pause  " + pause
+	_layout()
+	controls.boost_hint = menu.hint("boost")
+	history.back.text = menu.back.text
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		bindings.key_event(event)
+		if event.pressed and not event.echo:
+			_device("Keyboard")
+	elif (event is InputEventJoypadButton and event.pressed) \
+			or (event is InputEventJoypadMotion and absf(event.axis_value) > .2):
+		_device("Gamepad")
+	elif event is InputEventScreenTouch and event.pressed and not event.canceled:
+		_device("Touch")
+		# The GUI only emulates a mouse for one thumb. Pause must work
+		# while either slider already owns that pointer.
+		if pause_button.visible and pause_button.get_global_rect().has_point(event.position):
+			_toggle_pause()
+			get_viewport().set_input_as_handled()
+			return
+	if (event is InputEventScreenTouch and (not event.pressed or event.canceled)) \
+			or (event is InputEventMouseButton and not event.pressed):
+		# Release even when the pointer ends over a GUI button.
+		controls.handle(event)
+	if not (event is InputEventKey or event is InputEventJoypadButton):
+		return
+	if menu.visible and menu.page == "Bind":
+		if event.is_pressed() and not event.is_echo():
+			menu.listen(event)
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if history.visible:
-		if event.is_action_pressed("ui_cancel"):
+		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("history"):
 			_close_history()
 		return
-	# Space is also a default UI accept key. It must not restart or unpause a ride.
-	if event.is_action_pressed("brake"):
+	if menu.visible and records_button.visible and event.is_action_pressed("history"):
+		_open_history()
 		return
-	if event.is_action_pressed("ui_accept"):
-		if not run.running or run.game_over:
-			_start_run()
-		elif run.paused:
-			_toggle_pause()
-		else:
+	if menu.visible and menu.page != "":
+		if event.is_action_pressed("ui_cancel"):
+			menu.go_back()
+		return
+	if event.is_action_pressed("pause") or (run.paused and event.is_action_pressed("ui_cancel")):
+		_toggle_pause()
+	elif event.is_action_pressed("retry") and (run.paused or run.game_over):
+		_start_run()
+	elif event.is_action_pressed("ui_accept"):
+		# Focused menu buttons activate on release. Don't also ride on press.
+		if menu.visible and not event is InputEventAction:
+			return
+		if not run.running or run.game_over or run.paused:
+			_ride()
+		elif event is InputEventKey or event.is_action_pressed("boost"):
 			run.ignite_boost()
 	elif event.is_action_pressed("boost"):
 		run.ignite_boost()
-	elif event.is_action_pressed("ui_cancel"):
-		controls.clear()
-		_toggle_pause()
 	elif not run.running or run.game_over:
 		if event is InputEventScreenTouch and event.pressed and not event.canceled:
 			_start_run()
@@ -217,39 +342,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	var ink := Color(.045,.065,.078,.90)
-	var gold := Color("f5ba66")
+	var ink := Color.BLACK if menu.prefs.highContrast else RideMenu.INK
+	var gold := RideMenu.GOLD
 	if $Chase.showing_crash():
-		draw_rect(Rect2(26,26,288,46),ink)
-		label("Enter or tap to ride again",43,56,18)
-		_draw_damage(get_viewport_rect().size)
-	elif not run.running or run.game_over:
-		draw_set_transform(Vector2(_menu_offset(), 0.))
-		draw_rect(Rect2(32,178,432,263),ink)
-		draw_rect(Rect2(32,178,5,263),gold)
-		label("SCORE  %d" % run.score.score if run.game_over else "COASTAL METROPOLIS   /   CITY RUN",56,217,17)
-		if run.game_over and $Chase.crash:
-			draw_string(font,Vector2(250,217),"DAMAGE " + dollars($Chase.crash.damage),HORIZONTAL_ALIGNMENT_RIGHT,195,17,Color("ff8668"))
-		label("RUN OVER" if run.game_over else "LANE WEAVER",56,276,43)
-		label("Press Enter or tap to ride again" if run.game_over else "Press Enter or tap to ride",56,319,20)
-		draw_string(font, Vector2(56,350),record_summary,HORIZONTAL_ALIGNMENT_LEFT,395,14,Color.WHITE)
-		draw_rect(Rect2(32,449,432,121),ink)
-		if DisplayServer.is_touchscreen_available() or get_viewport_rect().size.aspect() < 1.:
-			label("Left thumb: slide to steer",56,475,20)
-			label("Right thumb: slide up for gas, then lift",56,501,20)
-			label("Slide down to brake, let go to coast",56,527,20)
-			label("Skim cars to fill BOOST, then smash them",56,553,20)
-		else:
-			label("Left / Right or A / D     Hold to steer freely",56,475,16)
-			label("Up / W     Accelerate       Space     Brake",56,501,16)
-			label("Down / S     Wheelie       Esc     Pause",56,527,16)
-			label("E / Enter     BOOST: skim cars to fill it, then smash them",56,553,14)
+		draw_set_transform(Vector2.ZERO, 0., Vector2.ONE * menu.prefs.textScale)
+		var prompt := "Tap to retry" if menu.device == "Touch" else "%s to retry" % menu.hint("retry")
+		draw_rect(Rect2(26,26,350,62),ink)
+		label(prompt,43,68,22)
 		draw_set_transform(Vector2.ZERO)
-	elif run.paused:
-		draw_rect(Rect2(32,200,380,116),ink)
-		label("PAUSED",56,250,34)
-		label("Escape or Enter to resume",56,290,20)
-	else:
+		_draw_damage(get_viewport_rect().size)
+	elif run.running and not run.game_over and not run.paused:
+		# Leave space between speed, the combo and Pause even at maximum text size.
+		var width := get_viewport_rect().size.x
+		var factor := minf(hud.text_scale, (width - 340.) / 294.)
+		draw_set_transform(Vector2.ZERO, 0., Vector2.ONE * factor)
 		draw_rect(Rect2(26,26,268,105),ink)
 		draw_rect(Rect2(26,26,4,105),gold)
 		label("CITY  /  %d m" % int(run.distance),43,54,17)
@@ -272,9 +378,6 @@ func _draw() -> void:
 		if not status.is_empty():
 			draw_rect(Rect2(26,133,268,32),ink)
 			label(status,43,155,15)
-	if not record_error.is_empty():
-		draw_rect(Rect2(18, 75, 1244, 40), Color("242b33"))
-		label(record_error, 32, 103, 18)
 
 
 func dollars(amount: int) -> String:

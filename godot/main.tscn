@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://godot/game.gd" id="1"]
 [ext_resource type="PackedScene" path="res://godot/presentation/run_history.tscn" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://godot/presentation/ride_controls.gd" id="4"]
 [ext_resource type="Script" path="res://godot/presentation/route_audio.gd" id="5"]
 [ext_resource type="Script" path="res://godot/presentation/ride_hud.gd" id="6"]
+[ext_resource type="Script" path="res://godot/presentation/ride_menu.gd" id="7"]
 
 [node name="LaneWeaver" type="Node2D"]
 script = ExtResource("1")
@@ -39,13 +40,14 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 21
 text = "Full screen"
 
-[node name="RecordsButton" type="Button" parent="Interface"]
-offset_left = 56.0
-offset_top = 371.0
-offset_right = 244.0
-offset_bottom = 419.0
-theme_override_font_sizes/font_size = 20
-text = "Run history"
+[node name="Pause" type="Button" parent="Interface"]
+visible = false
+focus_mode = 0
+action_mode = 0
+text = "Pause"
+
+[node name="Menu" type="PanelContainer" parent="Interface"]
+script = ExtResource("7")
 
 [node name="RunHistory" parent="Interface" instance=ExtResource("2")]
 visible = false

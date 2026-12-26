@@ -45,3 +45,14 @@ func open(store: RecordStore) -> void:
 				row.set_text(4, str(int(run.score)))
 	show()
 	back.grab_focus()
+
+
+func set_readability(factor: float, contrast: bool, style: Theme) -> void:
+	theme = style
+	color = Color.BLACK if contrast else Color(.095, .12, .15)
+	$Margin/Layout/Title.add_theme_font_size_override("font_size", roundi(36 * factor))
+	for control in [entries, status, back]:
+		control.add_theme_font_size_override("font_size", roundi(20 * factor))
+	entries.add_theme_font_size_override("title_button_font_size", roundi(18 * factor))
+	for i in range(entries.columns):
+		entries.set_column_custom_minimum_width(i, roundi([230, 240, 120, 140, 100][i] * factor))

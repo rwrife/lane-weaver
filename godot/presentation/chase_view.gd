@@ -21,6 +21,7 @@ var bank := 0.
 var bank_velocity := 0.
 var crash: Crash
 var reduced_motion := false
+var camera_shake := true
 var trauma := 0.
 var ride_distance := 0.
 var rush := 0.
@@ -92,6 +93,8 @@ func _lean(run: State, pace: float, delta: float) -> void:
 	else:
 		target = -clampf(run.motion.target_lane - run.motion.position, -1., 1.) * .49
 	# A damped roll gives a little follow-through as the rider changes sides.
+	if reduced_motion:
+		target *= .35
 	var remaining := minf(delta, .35)
 	while remaining > 0.:
 		var step := minf(remaining, State.CITY_STEP)
@@ -167,7 +170,7 @@ func _throw_car(index: int, side: float, speed: float) -> void:
 
 func _shake(delta: float) -> void:
 	trauma = move_toward(trauma, 0., delta * 1.7)
-	if reduced_motion or trauma == 0.:
+	if not camera_shake or reduced_motion or trauma == 0.:
 		return
 	var time := crash.age * 14. if crash else ride_distance * .35
 	var kick := trauma * trauma
@@ -189,7 +192,8 @@ func present(state: State, delta: float) -> void:
 	ride_distance = run.distance
 	if crash:
 		if run.game_over:
-			crash.follow(camera)
+			if not reduced_motion:
+				crash.follow(camera)
 			_shake(delta)
 			return
 		crash.free()
@@ -211,15 +215,17 @@ func present(state: State, delta: float) -> void:
 	for wheel in wheels:
 		wheel.rotation.x = fmod(-run.distance/.322,TAU)
 	street.scroll(run.distance)
-	speed_fx.visible = state.running and not run.paused and not run.game_over and pace > .08
-	shutter.set_shader_parameter("pace",pace + rush * (.35 if reduced_motion else 1.3))
+	speed_fx.visible = not reduced_motion and state.running and not run.paused and not run.game_over and pace > .08
+	shutter.set_shader_parameter("pace",pace + rush * 1.3)
 	# Keep the road around the bike visible on a tall phone without stretching it.
 	var narrow := 1. - smoothstep(.45, 1.35, get_viewport().get_visible_rect().size.aspect())
-	camera.fov = lerpf(46.5,53.,pace) + rush * (3. if reduced_motion else 11.) + narrow * (38. - rush * 6.)
-	var offset := .48 + pitch * 1.95 + bank * (.25 + .15 * pace)
-	camera.position = Vector3(clampf(x*.92+offset,-6.57,6.57),2.24+.008*pace*sin(run.distance*.91)+pitch*.65,3.53+pitch*.58)
-	camera.look_at(Vector3(x*.95-bank*.32,.73+pitch*.54,-1.34),Vector3.UP)
-	camera.rotate_object_local(Vector3.BACK,bank*.07)
+	var sway := 0. if reduced_motion else bank
+	var bob := 0. if reduced_motion or not camera_shake else .008 * pace * sin(run.distance * .91)
+	camera.fov = 53. + narrow * 38. if reduced_motion else lerpf(46.5,53.,pace) + rush * 11. + narrow * (38. - rush * 6.)
+	var offset := .48 + pitch * 1.95 + sway * (.25 + .15 * pace)
+	camera.position = Vector3(clampf(x*.92+offset,-6.57,6.57),2.24+bob+pitch*.65,3.53+pitch*.58)
+	camera.look_at(Vector3(x*.95-sway*.32,.73+pitch*.54,-1.34),Vector3.UP)
+	camera.rotate_object_local(Vector3.BACK,sway*.07)
 	if not run.paused:
 		_shake(delta)
 	for i in range(cars.size()):
